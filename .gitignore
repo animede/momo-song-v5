@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.venv-render/
+
+# 環境設定・ログ
+.env
+*.log
+
+# 取得物 (tools/setup_score_renderer.sh でダウンロード)
+vendor/sheetsage2-render/
+
+# 生成物
+outputs/

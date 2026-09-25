@@ -1,0 +1,9 @@
+Momo Song v5
+Copyright 2026 Momo Song contributors
+
+This product includes software developed by the FastAPI, abcjs and other
+open-source communities. See THIRD_PARTY_NOTICES.md for details.
+
+YuE2 and SheetSage2 model weights are not part of this repository. Their
+respective upstream licenses (CC BY-NC 4.0 with additional terms) apply
+when users download or use them.
