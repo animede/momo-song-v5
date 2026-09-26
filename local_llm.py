@@ -28,7 +28,8 @@ def _get_model():
                 from llama_cpp import Llama, LLAMA_SPLIT_MODE_NONE
             except ImportError as error:
                 raise RuntimeError(
-                    "llama-cpp-pythonが未導入です。requirements.txtを再インストールしてください"
+                    "llama-cpp-pythonが未導入です。"
+                    "requirements-local-llm.txtをインストールしてください"
                 ) from error
             _model = Llama(
                 model_path=str(MODEL_PATH),

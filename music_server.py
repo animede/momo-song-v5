@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 import io, base64, json
 from openai_chat import  AsyncOpenAI
 from create_image_world import create_image
+from image_backend import image_backend
 from music import (
     music_generation, generate_song,
     yue2_run_task, YUE2_PLAN_ENDPOINT, YUE2_EDIT_ENDPOINT, YUE2_REGENERATE_ENDPOINT,
@@ -18,7 +19,6 @@ import os
 import re
 import zipfile
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
 
 app = FastAPI()
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -38,6 +38,8 @@ class HistoryDownload(BaseModel):
 a_client =AsyncOpenAI(
     base_url=os.getenv("LLM_API_URL", "http://127.0.0.1:64650/v1"),
     api_key=os.getenv("LLM_API_KEY", "local-not-required"),
+    max_retries=0,
+    timeout=float(os.getenv("LLM_REQUEST_TIMEOUT", "120")),
     )
 sdxl_url = os.getenv("IMAGE_API_URL", "http://127.0.0.1:64656")
 
@@ -49,6 +51,12 @@ with (PROJECT_DIR / "genre_tags.json").open("r", encoding="utf-8") as f:
 @app.get('/')
 async def read_index():
     return FileResponse(PROJECT_DIR / 'templates' / 'index.html')
+
+
+@app.get('/health')
+async def health():
+    """外部サービスに依存しないWebアプリ自身の生存確認。"""
+    return {'status': 'ok', 'service': 'momo-song-v5'}
 
 
 def _safe_song_filename(title: str) -> str:
@@ -132,34 +140,18 @@ async def generate(
     return JSONResponse({"result":result,"lyrics_dict": lyrics_dict, "music_world":music_world})
 
 
-def _placeholder_image(width: int, height: int) -> Image.Image:
-    """画像生成に失敗した場合のプレースホルダ画像を作る。"""
-    pil_image = Image.new('RGB', (width, height), color=(100, 150, 200))
-    draw = ImageDraw.Draw(pil_image)
-    try:
-        font = ImageFont.load_default()
-    except Exception:
-        font = None
-    text = "♪ Generated Music ♪"
-    if font:
-        bbox = draw.textbbox((0, 0), text, font=font)
-        text_width = bbox[2] - bbox[0]
-        text_height = bbox[3] - bbox[1]
-    else:
-        text_width = len(text) * 10
-        text_height = 20
-    draw.text(((width - text_width) // 2, (height - text_height) // 2),
-              text, fill=(255, 255, 255), font=font)
-    print("デフォルト画像を生成しました")
-    return pil_image
-
-
 async def _safe_create_image(music_world, height, width):
     """画像生成の失敗（LLM/画像API停止など）を握りつぶして None を返す。"""
     try:
-        return await create_image(sdxl_url, a_client, music_world, "text2image", "t2i", height, width)
+        if image_backend() == "off":
+            return None
+        return await create_image(
+            sdxl_url, a_client, music_world, "text2image", "t2i", height, width,
+            num_inference_steps=int(os.getenv("IMAGE_STEPS", "4")),
+            guidance_scale=float(os.getenv("IMAGE_GUIDANCE_SCALE", "1.0")),
+        )
     except Exception as error:
-        print(f"画像生成に失敗しました（プレースホルダを使用します）: {error}")
+        print(f"画像生成に失敗しました（選択中の背景画像を維持します）: {error}")
         return None
 
 
@@ -178,8 +170,8 @@ def _audio_to_base64(audio_bytes: bytes) -> str:
 async def generate_music(request: Request,
                          lyrics_dict: str = Form(...),
                          music_world: str = Form("{}"),
-                         height: int = Form(976),
-                         width: int = Form(1296),
+                         height: int = Form(512),
+                         width: int = Form(896),
                          no_vocal: bool = Form(False),
                          vocal_language: str = Form("ja"),
                          bpm: str = Form(""),
@@ -202,13 +194,18 @@ async def generate_music(request: Request,
             int(seed) if seed else None, cot,
             float(cfg_scale) if cfg_scale else None, abc or None,
         )
-        image_task = _safe_create_image(music_world, height, width)
-        (audio_bytes, task_id, abc_score, truncated), pil_image = await asyncio.gather(audio_task, image_task)
+        if image_backend() == "local":
+            # YuE2とSDXLが同じGPUを使う構成でもVRAMピークが重ならないよう直列化する。
+            audio_bytes, task_id, abc_score, truncated = await audio_task
+            pil_image = await _safe_create_image(music_world, height, width)
+        else:
+            image_task = _safe_create_image(music_world, height, width)
+            (audio_bytes, task_id, abc_score, truncated), pil_image = await asyncio.gather(
+                audio_task, image_task
+            )
 
-        # 画像生成に失敗した場合のフォールバック処理
-        if pil_image is None:
-            pil_image = _placeholder_image(width, height)
-        image_base64 = _image_to_base64(pil_image)
+        # Noneならフロント側が選択中の初期画像を維持する。
+        image_base64 = _image_to_base64(pil_image) if pil_image is not None else None
 
     except Exception as e:
         print(f"音楽・画像生成中にエラーが発生しました: {e}")

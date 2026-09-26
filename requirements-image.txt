@@ -1,0 +1,8 @@
+# Optional local SDXL + LCM-LoRA background generation
+-r requirements.txt
+torch
+diffusers
+transformers
+accelerate
+safetensors
+peft

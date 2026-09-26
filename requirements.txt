@@ -4,7 +4,3 @@ openai
 Pillow
 requests
 python-multipart
-
-# ローカルLLM（llama.cpp）で歌詞を書く場合のみ必要。
-# リモートのOpenAI互換エンドポイント（LLM_API_URL）だけを使う場合は不要。
-llama-cpp-python

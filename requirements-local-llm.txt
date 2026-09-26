@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# ローカルLLM（llama.cpp）で歌詞を書く場合のみ必要。
+llama-cpp-python

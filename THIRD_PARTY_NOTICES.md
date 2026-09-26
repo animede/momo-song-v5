@@ -21,8 +21,12 @@
   https://github.com/multimodal-art-projection/YuE
 - **作詞LLM** (OpenAI互換API、例: Gemma系) — 各モデルのライセンスに従う。
 - **faster-whisper** (任意、インストゥルメンタル検査用) — MIT License。
+- **Diffusers画像モデル／LoRA** (任意、ローカル背景生成用) — 重みは本リポジトリに
+  同梱しません。`IMAGE_MODEL_ID`、`IMAGE_LCM_LORA_ID`で指定した各配布元の
+  ライセンスおよび利用条件に従ってください。
 
 ## 依存パッケージ
 
 `requirements.txt` に列挙。各パッケージのライセンスに従います
 (FastAPI/uvicorn: MIT・BSD, Pillow: MIT-CMU, requests: Apache 2.0, openai: Apache 2.0 等)。
+任意のローカル画像生成依存は`requirements-image.txt`に列挙しています。

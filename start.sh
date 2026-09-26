@@ -6,10 +6,26 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# .env は任意。存在する場合は、以降に起動するYuE2とWebアプリの両方へ渡す。
+if [ -f "$SCRIPT_DIR/.env" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "$SCRIPT_DIR/.env"
+    set +a
+fi
+
 # YuE2 APIサーバのディレクトリ (既定: 本リポジトリの隣の yue2-api-server または yue-2)
-YUE2_DIR="${YUE2_DIR:-$(cd "$SCRIPT_DIR/.." && ls -d yue2-api-server yue-2 2>/dev/null | head -1 | xargs -I{} echo "$PWD/{}" )}"
-YUE2_RUN_SCRIPT="${YUE2_RUN_SCRIPT:-$YUE2_DIR/run_yue2_api_server.sh}"
-YUE2_HEALTH_URL="${YUE2_HEALTH_URL:-http://127.0.0.1:8002/health}"
+YUE2_DIR="${YUE2_DIR:-}"
+if [ -z "$YUE2_DIR" ]; then
+    if [ -d "$SCRIPT_DIR/../yue2-api-server" ]; then
+        YUE2_DIR="$(cd "$SCRIPT_DIR/../yue2-api-server" && pwd)"
+    elif [ -d "$SCRIPT_DIR/../yue-2" ]; then
+        YUE2_DIR="$(cd "$SCRIPT_DIR/../yue-2" && pwd)"
+    fi
+fi
+YUE2_RUN_SCRIPT="${YUE2_RUN_SCRIPT:-${YUE2_DIR:+$YUE2_DIR/run_yue2_api_server.sh}}"
+YUE2_API_URL="${YUE2_API_URL:-http://127.0.0.1:8002}"
+YUE2_HEALTH_URL="${YUE2_HEALTH_URL:-${YUE2_API_URL%/}/health}"
 YUE2_STARTUP_TIMEOUT="${YUE2_STARTUP_TIMEOUT:-1200}"   # モデルロードは数分かかることがある
 YUE2_LOG="${YUE2_LOG:-$SCRIPT_DIR/yue2_api_server.log}"
 
@@ -28,7 +44,8 @@ if yue2_responding; then
     echo "YuE2 APIサーバは既に起動しています。"
 else
     if [ ! -x "$YUE2_RUN_SCRIPT" ]; then
-        echo "YuE2起動スクリプトが見つからないか実行権限がありません: $YUE2_RUN_SCRIPT" >&2
+        echo "YuE2起動スクリプトが見つからないか実行権限がありません: ${YUE2_RUN_SCRIPT:-未設定}" >&2
+        echo ".envでYUE2_DIRまたはYUE2_RUN_SCRIPTを設定してください。" >&2
         exit 1
     fi
     echo "YuE2 APIサーバを起動しています... (ログ: $YUE2_LOG)"

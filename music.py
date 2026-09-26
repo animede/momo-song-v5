@@ -12,6 +12,8 @@ from local_llm import local_completion
 a_client =AsyncOpenAI(
     base_url=os.getenv("LLM_API_URL", "http://127.0.0.1:64650/v1"),
     api_key=os.getenv("LLM_API_KEY", "local-not-required"),
+    max_retries=0,
+    timeout=float(os.getenv("LLM_REQUEST_TIMEOUT", "120")),
     )
 
 sdxl_url = os.getenv("IMAGE_API_URL", "http://127.0.0.1:64656")
@@ -147,6 +149,19 @@ def _parse_tagged_lyrics(lyrics):
     return sections
 
 
+def build_music_description(song):
+    """生成済みメタデータからUI・画像生成用の短い曲解説を作る。"""
+    title = str(song.get("title") or "この曲").strip()
+    theme = str(song.get("theme") or "歌詞の世界").strip()
+    atmosphere = str(song.get("atmosphere") or "印象的").strip()
+    genre = str(song.get("caption") or song.get("genre") or "音楽スタイル").strip()
+    message = (
+        f"「{title}」は、{theme}をテーマに、{atmosphere}という雰囲気を持つ楽曲です。"
+        f"{genre}を基調に、歌詞の情景と感情が自然に伝わる構成になっています。"
+    )
+    return {"message": message}
+
+
 def _tagged_vocal_line_count(lyrics):
     instrumental = {"intro", "outro", "instrumental", "inst"}
     return sum(
@@ -206,14 +221,7 @@ async def _local_e4b_legacy_music_generation(user_input, genre_tags, previouse_t
         song["lyrics"] = _normalize_lyrics_sections(song.get("lyrics"))
     if not required.issubset(song["lyrics"]) or _lyrics_line_count(song["lyrics"]) < 16:
         raise ValueError("Gemma 4 E4Bが16行の必須歌詞構造を返しませんでした")
-    description_prompt = dedent(f"""
-        次の曲について、音楽の解説を日本語で120文字から220文字にまとめてください。
-        ジャンル、楽器、曲調、歌詞の意図に触れてください。
-        Markdown記号、見出し、JSONは使わないでください。
-        曲データ: {json.dumps(song, ensure_ascii=False)}
-    """).strip()
-    description = await llm(description_prompt, "local_cpp")
-    return True, song, description, ""
+    return True, song, build_music_description(song), ""
 
 
 async def _local_e4b_music_generation(
@@ -274,14 +282,7 @@ async def _local_e4b_music_generation(
     song["lyrics"] = ({"Instrumental": ""} if no_vocal else _parse_tagged_lyrics(tagged_lyrics))
     song["genre"] = str(song.get("caption") or song.get("genre") or "").strip()
 
-    description_prompt = dedent(f"""
-        次の曲について、音楽の解説を日本語で120文字から220文字にまとめてください。
-        ジャンル、楽器、曲調、歌詞の意図に触れてください。
-        タイトルや歌詞本文を繰り返さず、Markdown記号、見出し、JSON、完成したという表現は使わないでください。
-        曲データ: {json.dumps(song, ensure_ascii=False)}
-    """).strip()
-    description = await llm(description_prompt, "local_cpp")
-    return True, song, description, ""
+    return True, song, build_music_description(song), ""
 
 
 async def music_generation(
@@ -426,20 +427,7 @@ async def gen_lyrics(title, lyrics, genre, theme, atmosphere, instruments, genre
         result = False
 
     if result:
-        end_detail = dedent(f"""
-            作曲ができたので、歌詞部分だけを抜き出して表示してください。
-            ただし、verse、chorus、bridge、outroの各単語は文章には入れないでください。
-            歌詞の表示は、改行で区切って出力すること。その後に曲の説明と意図を簡単に説明してください。
-            曲の説明には曲が完成したことには触れないこと。
-            曲のタイトルは'title'キーに、歌詞は'lyrics'キーに、曲のジャンルは'genre'キーにあります。
-            その他の情報は'theme'、'atmosphere'のキーに記載されています。
-            各々記載の内容は説明してもいいけど、キーやjsonの形式のデータは出力には入れないこと。
-            コメントは、簡潔に説明すること。作曲の結果は次のjson形式で示します。
-            作曲結果は以下の通りです。
-            {json.dumps(json_data_m2, ensure_ascii=False)}
-        """).strip()
-
-        music_world = await llm(end_detail, music_backend)
+        music_world = build_music_description(json_data_m2)
         lyrics_m = "test"
         return result, json_data_m2, music_world, lyrics_m
     else:
