@@ -72,7 +72,7 @@ async def local_completion(prompt: str) -> str:
 
 
 def release_local_model() -> None:
-    """Release Gemma and its CUDA buffers before ACE-Step starts."""
+    """Release Gemma and its CUDA buffers before music generation starts."""
     global _model
     with _completion_lock:
         with _model_lock:

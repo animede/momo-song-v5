@@ -6,10 +6,12 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from PIL import Image
+import requests
 
 from music import (
     _extract_json,
     _normalize_lyrics_sections,
+    _raise_for_yue2_status,
     build_music_description,
     build_style_text,
     convert_lyrics_dict_to_text,
@@ -70,6 +72,13 @@ class Yue2HelpersTest(unittest.TestCase):
         self.assertEqual(extract_truncated(result), {"abc": True, "semantic": False})
         self.assertEqual(extract_truncated({}), {})
 
+    def test_yue2_http_error_keeps_server_detail(self):
+        response = requests.Response()
+        response.status_code = 422
+        response._content = json.dumps({"detail": "ABC dialect is invalid"}).encode()
+        with self.assertRaisesRegex(RuntimeError, "ABC dialect is invalid"):
+            _raise_for_yue2_status(response, "task creation")
+
 
 class ServerHelpersTest(unittest.TestCase):
     def test_safe_filename(self):
@@ -79,7 +88,7 @@ class ServerHelpersTest(unittest.TestCase):
     def test_health_response(self):
         self.assertEqual(
             asyncio.run(health()),
-            {"status": "ok", "service": "momo-song-v5"},
+            {"status": "ok", "service": "momo-song-v5", "version": "5.0.0"},
         )
 
     def test_cpu_fallback_command_disables_reasoning(self):

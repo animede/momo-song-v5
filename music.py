@@ -18,7 +18,7 @@ a_client =AsyncOpenAI(
 
 sdxl_url = os.getenv("IMAGE_API_URL", "http://127.0.0.1:64656")
 
-# YuE2 REST API（ACE-Step互換の /release_task → /query_result 方式）
+# YuE2 REST API
 YUE2_API_BASE_URL = os.getenv("YUE2_API_URL", "http://127.0.0.1:8002").rstrip("/")
 YUE2_RELEASE_ENDPOINT = f"{YUE2_API_BASE_URL}/release_task"
 YUE2_PLAN_ENDPOINT = f"{YUE2_API_BASE_URL}/plan"
@@ -478,11 +478,31 @@ def convert_genre_to_text(genre_data):
 
 # ++++++++++++++++++++++++　YuE2 API 共通ヘルパー　+++++++++++++++++++++++
 
+def _raise_for_yue2_status(response, action):
+    """HTTPエラー時にYUE2-Refined-Engineのdetailを失わず例外化する。"""
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as error:
+        detail = ""
+        try:
+            body = response.json()
+            if isinstance(body, dict):
+                detail = body.get("detail") or body.get("error") or ""
+        except (ValueError, TypeError):
+            detail = response.text.strip()
+        if not isinstance(detail, str):
+            detail = json.dumps(detail, ensure_ascii=False)
+        detail = detail.strip()[:500] or str(error)
+        raise RuntimeError(
+            f"YuE2 {action} failed (HTTP {response.status_code}): {detail}"
+        ) from error
+
+
 def yue2_release(endpoint, payload):
     """タスクをYuE2 APIへ投入し task_id を返す（ブロッキング）。"""
     print(f"YuE2 task request to {endpoint}: {json.dumps(payload, ensure_ascii=False)[:500]}")
     release = requests.post(endpoint, json=payload, timeout=60)
-    release.raise_for_status()
+    _raise_for_yue2_status(release, "task creation")
     body = release.json()
     if body.get("code") != 200:
         raise RuntimeError(body.get("error") or "YuE2 task creation failed")
@@ -501,7 +521,7 @@ def yue2_poll(task_id, timeout=YUE2_POLL_TIMEOUT):
             json={"task_id_list": json.dumps([task_id])},
             timeout=30,
         )
-        response.raise_for_status()
+        _raise_for_yue2_status(response, "result query")
         body = response.json()
         if body.get("code") != 200:
             raise RuntimeError(body.get("error") or "YuE2 result query failed")
@@ -528,7 +548,7 @@ def yue2_fetch_audio(result):
         raise RuntimeError("YuE2 completed without an audio file")
     audio_url = f"{YUE2_API_BASE_URL}{audio_path}"
     audio_response = requests.get(audio_url, timeout=120)
-    audio_response.raise_for_status()
+    _raise_for_yue2_status(audio_response, "audio download")
     if not audio_response.content:
         raise RuntimeError("YuE2 returned an empty audio file")
     return audio_response.content

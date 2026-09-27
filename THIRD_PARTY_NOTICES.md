@@ -16,6 +16,8 @@
 
 ## 別途ユーザーが用意するもの
 
+- **YUE2-Refined-Engine** (音楽生成APIサーバ) — Apache License 2.0。
+  https://github.com/animede/YUE2-Refined-Engine
 - **YuE2** (音楽生成) — コードは Apache 2.0、モデル重みは CC BY-NC 4.0
   (個人クリエイターの生成物収益化は許諾、企業利用は別途)。
   https://github.com/multimodal-art-projection/YuE

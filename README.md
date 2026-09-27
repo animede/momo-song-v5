@@ -1,11 +1,13 @@
 # Momo Song v5
 
-> 現在の段階: 生成可能な初期完成版。公開に向けてセットアップ再現性と検証を整備中です。
+> 現在の段階: v5.0.0公開候補版。主要な生成・楽譜・ダウンロード経路は統合確認済みです。
 
 歌詞生成(LLM)、**YuE2による作曲**、楽譜(ABC)の表示・編集・再生成、背景演出を統合したWebアプリケーションです。
-[Momo Song v4](https://github.com/animede/momo-song-v4)(ACE-Step 1.5バックエンド)の後継で、バックエンドを
-[YuE2](https://github.com/multimodal-art-projection/YuE) に置き換え、YuE2の「ホワイトボックス作曲」
+[YuE2](https://github.com/multimodal-art-projection/YuE) の「ホワイトボックス作曲」
 (音声化前に楽譜を確認・編集できる)を活かした楽譜ワークフローを追加しています。
+サーバ側には [YUE2-Refined-Engine](https://github.com/animede/YUE2-Refined-Engine) を使用します。
+公開版では、楽譜プランからの編集に対応する修正を含むサーバーリビジョンを固定します。
+現在の基準リビジョンは`b64625f`で、対応修正の公開後にこの記載を確定します。
 
 ![Momo Song v5で生成曲を再生している画面](docs/images/momo-song-v5-playing.png)
 
@@ -30,7 +32,7 @@
 
 | 依存 | 必須/任意 | 備考 |
 |---|---|---|
-| [YuE2](https://github.com/multimodal-art-projection/YuE)対応APIサーバ | 必須 | ACE-Step互換REST。このアプリと組み合わせるAPIサーバ実装は公開準備中。BF16対応NVIDIA GPU、VRAM実測9〜15GB |
+| [YUE2-Refined-Engine](https://github.com/animede/YUE2-Refined-Engine) | 必須 | YuE2音楽生成APIサーバ。BF16対応NVIDIA GPU、VRAM実測9〜15GB |
 | OpenAI互換LLM API | 必須 | 作詞用。Gemma系で動作確認(gemma-4-31B / gemma-4-E4B) |
 | 背景画像生成 | 任意 | `off` / PNG対応リモートAPI / ローカルDiffusers。無効・失敗時は選択中の初期背景を維持 |
 | faster-whisper入りvenv | 任意 | インスト生成のASR検査(`MOMO_ASR_PYTHON`) |
@@ -45,8 +47,9 @@ cp .env.example .env
 # .env のLLM/YuE2接続先を環境に合わせて編集
 ```
 
-`start.sh`は`.env`があれば自動的に読み込みます。ローカルLLMを使う場合だけ、通常の依存関係の代わりに
-次をインストールしてください。
+`start.sh`は`.env`があれば自動的に読み込みます。Pythonプロセス内で
+`llama-cpp-python`を使う任意のローカルLLMバックエンドが必要な場合は、次をインストールします。
+後述の独立した`llama-server`を使う構成では、Momo Songのvenvへの追加導入は不要です。
 
 ```bash
 .venv/bin/pip install -r requirements-local-llm.txt
@@ -84,19 +87,168 @@ CPU native buildではprompt 146 token/s、生成21 token/s、実作詞フロー
 ./tools/setup_score_renderer.sh   # SheetSage2レンダラ取得 + Playwright/Chromium導入
 ```
 
-## 起動
+## 1台のPCで全機能を動かす構成
+
+音楽生成、作詞LLM、背景画像生成、Web UIはすべて1台のPCで実行できます。
+検証時はRTX PRO 4000 Blackwell 24GBを使い、次の構成で動作させました。
+
+```text
+ブラウザ
+  └─ Momo Song v5                  http://127.0.0.1:64654
+       ├─ Gemma 4 E4B llama-server   http://127.0.0.1:64651/v1
+       ├─ YUE2-Refined-Engine        http://127.0.0.1:8002
+       └─ ローカルDiffusers          Momo Songプロセス内（ポートなし）
+
+任意の障害時経路
+  └─ Gemma 4 E2B CPU fallback     http://127.0.0.1:64650/v1
+```
+
+### 1. ローカルLLMを起動
+
+検証では、`llama.cpp`の`llama-server`とGemma 4 E4B Q4_K_Mを使用しました。
+パスとGPU番号は環境に合わせて変更してください。`CUDA_VISIBLE_DEVICES=1`を指定すると、
+その物理GPUは各プロセス内で`cuda:0`として見えます。
 
 ```bash
-./start.sh    # YuE2サーバの起動確認→model_ready待ち→UI起動
+LLAMA_SERVER_BIN=/path/to/llama.cpp/build/bin/llama-server
+GEMMA_MODEL_PATH=/path/to/gemma-4-E4B-it-Q4_K_M.gguf
+
+CUDA_VISIBLE_DEVICES=1 "$LLAMA_SERVER_BIN" \
+  --model "$GEMMA_MODEL_PATH" \
+  --host 127.0.0.1 \
+  --port 64651 \
+  --n-gpu-layers 999 \
+  --main-gpu 0 \
+  --ctx-size 8192 \
+  --parallel 1 \
+  --cache-type-k q4_0 \
+  --reasoning off \
+  --jinja
+```
+
+LLMをGPUに常駐させない場合は、[CPU LLM実測](docs/CPU_LLM_PERFORMANCE.md)の
+Gemma 4 E2B構成を通常のLLMまたはフォールバックとして利用できます。
+
+### 2. 1台構成用の`.env`
+
+次の設定で、LLMとYUE2-Refined-Engineはループバック経由、画像はローカル推論になります。
+
+```dotenv
+MOMO_HOST=127.0.0.1
+MOMO_PORT=64654
+
+LLM_API_URL=http://127.0.0.1:64651/v1
+LLM_API_KEY=local-not-required
+LLM_MODEL=unsloth/gemma-4-E4B-it-GGUF:Q4_K_M
+LLM_REQUEST_TIMEOUT=120
+
+YUE2_API_URL=http://127.0.0.1:8002
+# YUE2_DIR=/absolute/path/to/YUE2-Refined-Engine
+
+# 検証機で使用した物理GPU番号。利用環境に合わせて変更する。
+CUDA_VISIBLE_DEVICES=1
+
+IMAGE_BACKEND=local
+IMAGE_MODEL_ID=Linaqruf/animagine-xl-2.0
+IMAGE_LCM_LORA_ID=latent-consistency/lcm-lora-sdxl
+IMAGE_CPU_OFFLOAD=true
+IMAGE_STEPS=4
+IMAGE_GUIDANCE_SCALE=1.0
+```
+
+CPUフォールバックも同時に有効化する場合は、上記に次を追加します。
+
+```dotenv
+LLM_FALLBACK_ENABLED=true
+LLM_FALLBACK_SERVER_BIN=/path/to/llama.cpp/build-cpu-native/bin/llama-server
+LLM_FALLBACK_MODEL_PATH=/path/to/gemma-4-E2B-it-Q4_K_M.gguf
+LLM_FALLBACK_API_URL=http://127.0.0.1:64650/v1
+LLM_FALLBACK_MODEL=local-gemma
+LLM_FALLBACK_THREADS=6
+```
+
+Gemma 4 E4Bを起動せず、CPU版Gemma 4 E2Bだけを使う場合は、上記の
+`LLM_API_URL`と`LLM_MODEL`も次の値へ置き換えます。この構成では、初回接続時に
+CPU版`llama-server`が自動起動します。
+
+```dotenv
+LLM_API_URL=http://127.0.0.1:64650/v1
+LLM_MODEL=local-gemma
+LLM_FALLBACK_ENABLED=true
+```
+
+### 3. Gemma 4 E2BをCPU実行する最小VRAM構成
+
+Gemma 4 E4BをGPUで動かさず、Gemma 4 E2B Q4_K_MをCPUフォールバックとして
+使用する場合、LLMのVRAM使用量はほぼ0にできます。この場合の設計上の最小GPUは
+**12GB級**です。
+
+| 処理 | VRAM目安 |
+|---|---:|
+| Gemma 4 E2B CPU | ほぼ0GB |
+| YuE2 `fast-lowvram` | ピーク約9GB |
+| ローカル画像生成 | 画像生成フェーズの増分約5.8GB |
+| 設計上の最小GPU | 12GB級 |
+| 安全余裕を含む推奨 | 16GB以上 |
+| 全フロー実測済み | 24GB |
+
+YuE2と画像生成は直列実行するため、上記の約9GBと約5.8GBを同時に
+確保するわけではありません。ただし、12GB GPUでの音楽・画像を含む全フローは未実測です。
+実運用ではドライバメモリや一時バッファを考慮し、16GB以上を推奨します。
+また、CPU LLMと画像モデルのCPU offloadには別途システムRAMが必要です。
+
+12GB級GPUを使う場合は、`.env`で次を指定します。
+
+```dotenv
+YUE2_PROFILE=fast-lowvram
+YUE2_MEMORY_BUDGET_GIB=12
+
+IMAGE_BACKEND=local
+IMAGE_CPU_OFFLOAD=true
+IMAGE_STEPS=4
+IMAGE_GUIDANCE_SCALE=1.0
+```
+
+既定の`YUE2_PROFILE=fast`は音楽生成だけでVRAMピークが約15GBに達するため、
+12GB級GPUでは使用せず、`fast-lowvram`へ切り替えてください。
+
+### 4. 音楽・画像・Web UIを起動
+
+別ターミナルで次を実行します。`start.sh`はYUE2-Refined-Engineを自動起動し、
+モデルの準備完了後にMomo Songを起動します。背景画像モデルは初回の画像生成時に遅延ロードされます。
+
+```bash
+./start.sh
+```
+
+検証した実行順序は「LLMによる作詞→YuE2による音楽生成→Diffusersによる背景画像生成」です。
+YuE2と画像生成を直列化することでVRAMピークの重なりを避け、画像生成後はCPU offloadで
+画像モデルをCPU側へ戻します。検証時の処理時間とVRAM使用量は
+[全生成フローの実測](docs/FULL_FLOW_PERFORMANCE.md)と[ローカル背景画像生成の実測](docs/IMAGE_PERFORMANCE.md)を参照してください。
+
+## 起動
+
+YUE2-Refined-Engineだけをバックグラウンドで起動する場合:
+
+```bash
+./start_yue2_server.sh
+# ログの確認
+tail -f yue2_api_server.log
+```
+
+YUE2-Refined-Engineの起動からMomo Songの起動まで一括で行う場合:
+
+```bash
+./start.sh    # YUE2-Refined-Engine起動→model_ready待ち→UI起動
 # ブラウザで http://localhost:64654
 ```
 
 環境変数は [.env.example](.env.example) を参照してください。
 Webアプリ自身の生存確認は `http://localhost:64654/health` で行えます。
 
-`start.sh`は、既にYuE2 APIが動いていればそのまま利用します。動いていない場合は、`YUE2_DIR`または
+`start_yue2_server.sh`と`start.sh`は、既にYuE2 APIが動いていればそのまま利用します。動いていない場合は、`YUE2_DIR`または
 `YUE2_RUN_SCRIPT`で指定した起動スクリプトを実行します。未指定時は、このリポジトリと同じ階層にある
-`yue2-api-server/`または`yue-2/`を探索します。
+`YUE2-Refined-Engine/`を探索します。
 
 ## テスト
 
@@ -129,4 +281,7 @@ Webアプリ自身の生存確認は `http://localhost:64654/health` で行え�
 - 同梱の abcjs: MIT。その他は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照
 - YuE2/SheetSage2のモデル重みは本リポジトリに含まれません(CC BY-NC 4.0、各上流の条件に従ってください)
 
+変更履歴は [CHANGELOG.md](CHANGELOG.md)、v5.0.0の公開文面は
+[リリースノート案](docs/RELEASE_NOTES_v5.0.0.md)、脆弱性の連絡方法は
+[SECURITY.md](SECURITY.md)を参照してください。
 公開前の確認状況は [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) にまとめています。

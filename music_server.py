@@ -20,7 +20,8 @@ import re
 import zipfile
 from pathlib import Path
 
-app = FastAPI()
+APP_VERSION = "5.0.0"
+app = FastAPI(title="Momo Song", version=APP_VERSION)
 PROJECT_DIR = Path(__file__).resolve().parent
 app.mount('/static', StaticFiles(directory=PROJECT_DIR / 'static'), name='static')
 
@@ -56,7 +57,7 @@ async def read_index():
 @app.get('/health')
 async def health():
     """外部サービスに依存しないWebアプリ自身の生存確認。"""
-    return {'status': 'ok', 'service': 'momo-song-v5'}
+    return {'status': 'ok', 'service': 'momo-song-v5', 'version': APP_VERSION}
 
 
 def _safe_song_filename(title: str) -> str:

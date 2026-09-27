@@ -1,6 +1,6 @@
 # Momo Song v5 公開前チェックリスト
 
-最終更新: 2026-09-26
+最終更新: 2026-09-28
 
 ## 完了
 
@@ -16,14 +16,18 @@
 - [x] 画像生成失敗時は単色プレースホルダではなく選択中の初期背景を維持
 - [x] リモート画像応答のpickle復元を廃止し、PNG/JPEG/WebPに限定
 - [x] 任意のローカルSDXL＋LCM-LoRA依存を基本インストールから分離
+- [x] NVIDIA GPU/VRAM、Python、CUDAなどの実測環境を記録
+- [x] 初回公開バージョンをv5.0.0に決定し、CHANGELOGを作成
+- [x] セキュリティ連絡方法と公開時の配置条件を記載
+- [x] 新規Python 3.12 venvへ基本依存を導入し、構文検査・単体テスト・Web起動を確認
+- [x] 歌詞生成、通常曲、インスト曲、ローカル画像、楽譜編集、別テイク、履歴ZIPを一巡
+- [x] SheetSage2レンダラでPDF/SVG/PNG出力を確認
 
 ## 公開前に確認すること
 
-- [ ] 組み合わせて使うYuE2 APIサーバを公開し、公開URLと対応バージョンをREADMEへ記載
-- [ ] クリーンな環境でREADMEどおりにインストール・起動できることを確認
-- [ ] 歌詞生成、通常曲、インスト曲、楽譜編集、別テイク、履歴ZIPを一巡して確認
-- [ ] NVIDIA GPU/VRAM、Python、CUDAなど、実測した動作環境を記録
-- [ ] 初回公開バージョンを決め、タグとリリースノートを作成
+- [ ] YUE2-Refined-Engineのプラン編集修正を公開し、対応コミットをREADMEに固定
+- [ ] モデル未取得の別環境でREADMEどおりの全セットアップを再現
+- [ ] `v5.0.0`タグとGitHub Releaseを作成
 - [ ] 公開先リポジトリの説明、トピック、問い合わせ先を設定
 
 ## 任意機能の確認
@@ -31,6 +35,15 @@
 - [x] 背景画像API停止時に選択中の初期背景を維持することを単体テストで確認
 - [ ] PNG対応リモート画像APIとの実生成を確認
 - [x] RTX PRO 4000 BlackwellでローカルSDXL＋LCM-LoRAの速度とVRAMを計測
-- [ ] SheetSage2レンダラのセットアップとPDF/SVG/PNG出力を確認
 - [ ] `MOMO_ASR_PYTHON`設定時のインストゥルメンタルASR検査を確認
 - [ ] ローカルLLM用`requirements-local-llm.txt`とGGUFモデル設定を確認
+
+## GitHub公開時の設定案
+
+- Description: `Local-first AI songwriting UI for lyrics, YuE2 music generation, editable ABC scores, and background art.`
+- Topics: `music-generation`, `yue2`, `generative-ai`, `local-ai`, `abc-notation`, `fastapi`
+- Release title: `Momo Song v5.0.0`
+- Release本文: [RELEASE_NOTES_v5.0.0.md](RELEASE_NOTES_v5.0.0.md)
+
+公開順序は、YUE2-Refined-Engineの修正公開、READMEの互換コミット更新、
+Momo Songの公開コミット、`v5.0.0`タグ、GitHub Releaseの順とします。

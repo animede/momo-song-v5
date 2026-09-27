@@ -1,6 +1,8 @@
 # 外部サービス要件
 
-Momo Song v5はYuE2、OpenAI互換LLMを必須サービスとして使用します。背景画像生成は任意です。
+Momo Song v5は、音楽生成サーバ
+[YUE2-Refined-Engine](https://github.com/animede/YUE2-Refined-Engine)とOpenAI互換LLMを
+必須サービスとして使用します。背景画像生成は任意です。
 
 ## OpenAI互換LLM
 
