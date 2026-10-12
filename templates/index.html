@@ -43,6 +43,7 @@
             <select id="animation_select" name="animation_mode">
               <option value="auto">自動選択（曲に合わせる）</option>
               <option value="volume-ring" selected>音量リング</option>
+              <option value="volume-ring-cross">音量リング十字</option>
               <option value="waveform">ライブ波形</option>
               <option value="star-drift">星のきらめき</option>
               <option value="spectrum-bars">帯域スペクトラム</option>
@@ -303,7 +304,7 @@
           '近未来都市': 'Futuristic city', '歩道を歩く女性・遠景': 'Woman walking in the distance',
           '故郷の街': 'Hometown', '日常のリビング': 'Everyday living room',
           '昼の横断歩道を歩く女性': 'Woman crossing by day', '雨上がりの紫陽花': 'Hydrangeas after rain',
-          '一面のひまわり農場': 'Sunflower fields', '音量リング': 'Volume ring', 'ライブ波形': 'Live waveform',
+          '一面のひまわり農場': 'Sunflower fields', '音量リング': 'Volume ring', '音量リング十字': 'Volume ring crosshair', 'ライブ波形': 'Live waveform',
           '星のきらめき': 'Starlight', '帯域スペクトラム': 'Band spectrum', 'ネオンの呼吸': 'Neon breathing',
           '放射スペクトラム': 'Radial spectrum', '低音オーブ': 'Bass orbs', '灯りのゆらぎ': 'Flickering light',
           '周波数リボン': 'Frequency ribbons', '音響パーティクル': 'Audio particles',
@@ -469,6 +470,7 @@
       const animationSelect = document.getElementById('animation_select');
       const animationDefinitions = [
         { id: 'volume-ring', label: '音量リング', keywords: '音楽 リズム ビート ダンス pop rock dance funk upbeat' },
+        { id: 'volume-ring-cross', label: '音量リング十字', keywords: 'サイバー 緊張 疾走 照準 クール cyber tension drive edm trance' },
         { id: 'waveform', label: 'ライブ波形', keywords: '静か 深い 壮大 夜 バラード calm ambient cinematic ballad' },
         { id: 'star-drift', label: '星のきらめき', keywords: '星 星空 宇宙 夢 幻想 galaxy space dream fantasy' },
         { id: 'spectrum-bars', label: '帯域スペクトラム', keywords: '自然 草原 山 川 癒し 風 folk acoustic healing nature' },
@@ -1816,6 +1818,7 @@ function getImageSizeParams() {
           pulseRing.style.borderColor = `hsl(${BASE_HUE}, 100%, 50%)`;
           pulseRing.style.borderColor = 'transparent'; // ←ここをtransparentに
           pulseRing.style.boxShadow = 'none';
+          pulseRing.style.setProperty('--cross-opacity', '0');
           motionVisualizer.style.setProperty('--audio-opacity', '0.55');
           motionVisualizer.style.setProperty('--audio-scale', '1');
           motionVisualizer.style.setProperty('--audio-hue', '0deg');
@@ -1875,7 +1878,7 @@ function getImageSizeParams() {
         const activeAnimation = animationDefinitions.find(
           item => mediaContainer.classList.contains(`animation-${item.id}`)
         )?.id;
-        if (!['volume-ring', 'star-drift', 'neon-breathe', 'warm-lamp'].includes(activeAnimation)) {
+        if (!['volume-ring', 'volume-ring-cross', 'star-drift', 'neon-breathe', 'warm-lamp'].includes(activeAnimation)) {
           drawAudioVisualization(
             activeAnimation,
             dataArray,
@@ -1894,7 +1897,8 @@ function getImageSizeParams() {
           );
         }
 
-        if (mediaContainer.classList.contains('animation-volume-ring')) {
+        const crosshair = mediaContainer.classList.contains('animation-volume-ring-cross');
+        if (crosshair || mediaContainer.classList.contains('animation-volume-ring')) {
           const scale = 1 + (avg / 255) * 0.3;
           pulseRing.style.transform = `translate(-50%,-50%) scale(${scale})`;
         // 音量に応じて色を変化させる（例：青→緑→黄→赤）
@@ -1904,6 +1908,12 @@ function getImageSizeParams() {
           const hue = BASE_HUE - Math.round((avg / 255) * 360);
           pulseRing.style.borderColor = `hsl(${hue}, 100%, 50%)`;
           pulseRing.style.boxShadow = `0 0 30px 10px hsl(${hue}, 100%, 60%, 0.5)`;
+          if (crosshair) {
+            const level = avg / 255;
+            pulseRing.style.color = `hsl(${hue}, 100%, 60%)`;
+            pulseRing.style.setProperty('--cross-opacity', (0.35 + level * 0.6).toFixed(2));
+            pulseRing.style.setProperty('--cross-width', `${(1.5 + level * 3).toFixed(1)}px`);
+          }
         }
         requestAnimationFrame(animatePulse);
       }

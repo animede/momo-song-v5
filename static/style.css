@@ -241,10 +241,29 @@ h1, h2, h3 {
 }
 
 /* 曲ごとに選べる12種類の背景演出 */
-#media-container.animation-volume-ring #pulse-ring { display: block; }
-#media-container:not(.animation-volume-ring) #pulse-ring { display: none; }
-#media-container.animation-volume-ring #motion-visualizer { display: none; }
-#media-container:not(.animation-volume-ring) #motion-visualizer { display: block; }
+#media-container.animation-volume-ring #pulse-ring,
+#media-container.animation-volume-ring-cross #pulse-ring { display: block; }
+#media-container:not(.animation-volume-ring):not(.animation-volume-ring-cross) #pulse-ring { display: none; }
+#media-container.animation-volume-ring #motion-visualizer,
+#media-container.animation-volume-ring-cross #motion-visualizer { display: none; }
+#media-container:not(.animation-volume-ring):not(.animation-volume-ring-cross) #motion-visualizer { display: block; }
+
+/* 音量リング十字: リングの直径いっぱいの照準線。色はリングと同じ(currentColor)、
+   明るさと太さは音量に連動(--cross-opacity / --cross-width をJSが毎フレーム設定)。 */
+#pulse-ring::before,
+#pulse-ring::after {
+  content: "";
+  position: absolute;
+  display: none;
+  background: currentColor;
+  opacity: var(--cross-opacity, 0);
+  box-shadow: 0 0 8px currentColor;
+  border-radius: 2px;
+}
+#pulse-ring::before { left: 0; right: 0; top: 50%; height: var(--cross-width, 2px); transform: translateY(-50%); }
+#pulse-ring::after { top: 0; bottom: 0; left: 50%; width: var(--cross-width, 2px); transform: translateX(-50%); }
+#media-container.animation-volume-ring-cross #pulse-ring::before,
+#media-container.animation-volume-ring-cross #pulse-ring::after { display: block; }
 #media-container:not(.animation-star-drift):not(.animation-neon-breathe):not(.animation-warm-lamp) #ambient-visualizer { display: none; }
 #media-container.animation-star-drift #audio-visualizer-canvas,
 #media-container.animation-neon-breathe #audio-visualizer-canvas,
