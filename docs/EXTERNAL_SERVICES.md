@@ -32,7 +32,23 @@ CPU版`llama-server`を自動起動して同じリクエストを再送します
 |---|---|
 | `off` | 画像を生成せず、UIで選択中の初期背景を維持します。公開版の既定値です。 |
 | `remote` | `IMAGE_API_URL`の画像APIを利用します。 |
-| `local` | 同じマシンでDiffusersのSDXL＋LCM-LoRAを実行します。 |
+| `local` | 同じマシンで`IMAGE_ENGINE`の画像エンジンを実行します。 |
+
+### 画像エンジン (`IMAGE_ENGINE`)
+
+画像エンジンは、生成に使うモデルと、作詞LLMに画像プロンプトを書かせる形式の両方を決めます。
+Momo Songは、エンジンに合わせてLLMへの指示文とプロンプトの受け取り方を切り替えます。
+
+| 値 | モデル | LLMが書くプロンプト | 生成サイズ（`local`時） |
+|---|---|---|---|
+| `sdxl`（既定） | SDXL＋LCM-LoRA | SDタグ列（`prompt`、`prompt_2`、`negative_prompt`）。品質語`masterpiece, best quality`を含む | UIの要求サイズそのまま（16:9は896×512） |
+| `iris` | Iris-3B＋4-step Turbo LoRA | 画風指定（`IMAGE_ART_STYLE`）で始まる英語の説明文1〜3文。negativeなし | UIの縦横比を保ち約1MP、16の倍数（16:9は1344×768、4:3は1152×864） |
+
+`iris`は説明文を読むテキストエンコーダ（Qwen3-VL、最大300トークン）を使うため、構図や人物の位置の指示が
+SDXL（CLIP、77トークンで切り捨て）より正確に反映されます。Turbo LoRAはガイダンスを重みに焼き込んでいるため、
+`IMAGE_STEPS`、`IMAGE_GUIDANCE_SCALE`、negative promptは`iris`では使いません。
+
+`remote`でも`IMAGE_ENGINE`はプロンプト形式を決めます。リモートサーバのモデルに合わせて設定してください。
 
 ### remote API
 
@@ -48,7 +64,7 @@ CPU版`llama-server`を自動起動して同じリクエストを再送します
 公開版はネットワークから受信したpickleを復元しません。旧サーバの
 `application/octet-stream`＋pickle応答は、任意コード実行を防ぐため非対応です。
 
-### local Diffusers
+### local SDXL (`IMAGE_ENGINE=sdxl`)
 
 最初に任意依存を導入します。
 
@@ -66,6 +82,36 @@ Hugging FaceのモデルIDまたはローカルの単一`.safetensors`ファイ�
 RTX PRO 4000 BlackwellのようにYuE2と画像生成が同じGPUを共有する場合、Momo Song v5は
 YuE2の音声生成完了後に画像を生成し、推論時のVRAMピークを重ねません。さらに既定では
 CPU offloadを有効にします。標準画像サイズは16:9が896×512、4:3が768×576です。
+
+### local Iris (`IMAGE_ENGINE=iris`)
+
+最初に任意依存とiris3bパッケージを導入します。`--download`を付けるとモデル重み
+（Iris-3B本体約12GB、Turbo LoRA約0.5GB、Qwen3-VL-4B-Instruct約8GB）も事前取得します。
+
+```bash
+tools/setup_iris.sh --download
+```
+
+```dotenv
+IMAGE_BACKEND=local
+IMAGE_ENGINE=iris
+IMAGE_CPU_OFFLOAD=true
+```
+
+| 変数 | 既定値 | 意味 |
+|---|---|---|
+| `IRIS_CHECKPOINT` | `speridlabs/iris-3b` | Hugging Face IDまたは`model.safetensors`と`config.yaml`のあるディレクトリ。IDの場合はT2I本体だけを取得 |
+| `IRIS_LORA` | `pentacoxian-dev/iris-3b-turbo-lora` | Turbo LoRA。`owner/repo[:name]`またはローカルの`.safetensors` |
+| `IRIS_QUANTIZE` | `int8` | `int8`はDiT幹とテキストエンコーダを重みint8化（VRAMほぼ半減、約15%遅い）。`none`はbf16 |
+| `IRIS_IMAGE_AREA` | `1048576` | 目標画素数。Turbo LoRAの蒸留解像度（1024²）付近を推奨 |
+| `IRIS_TEXT_ENCODER` | （チェックポイントの設定） | Qwen3-VL-4B-Instructの差し替え先。fp8版や単一ファイル版は使用不可 |
+| `IRIS_CODE_DIR` | （なし） | iris3bをpip導入せず、iris-3b-turboのチェックアウトから読む場合のパス |
+| `IMAGE_ART_STYLE` | `anime-style illustration` | LLMに書かせる説明文の書き出し（画風） |
+
+`IMAGE_CPU_OFFLOAD=true`では、重みのピン留めコピーをCPUメモリに保持し、生成時だけGPUへ転送します。
+推論中に重みは変化しないため、生成後はGPU上の重みを解放するだけで、GPUからCPUへの転送は行いません。
+このためシステムRAMを約7.2GiB（int8時）使用します。モデルは初回生成時に遅延ロードされます。
+実測は[ローカル背景画像生成の実測](IMAGE_PERFORMANCE.md#iris-3b-turbo)を参照してください。
 
 モデルおよびLoRAのライセンスはコードとは別です。公開・再配布前に各配布元の条件を確認してください。
 RTX PRO 4000 Blackwellでの速度・VRAM・使用バージョンは

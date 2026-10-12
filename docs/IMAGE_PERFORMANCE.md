@@ -46,3 +46,42 @@ CPU offloadにより画像推論が終わるとモデルをCPU側へ戻します
 
 テスト画像は宇宙・星空・小さな人物というプロンプトを反映し、UI背景として利用可能な品質であることを
 目視確認しました。
+
+## Iris-3B Turbo
+
+計測日: 2026-10-12
+
+### 環境
+
+| 項目 | 値 |
+|---|---|
+| GPU | NVIDIA RTX PRO 5000 Blackwell 48GB（物理GPU 1、他プロセス約1.6GB使用中、YuE2は停止） |
+| PyTorch / CUDA | 2.14.0+cu130 / CUDA 13.0 |
+| ベースモデル | `speridlabs/iris-3b`（画素空間DiT 3B、VAEなし） |
+| 高速化LoRA | `pentacoxian-dev/iris-3b-turbo-lora` r2-1000（DMD2蒸留、4 steps、CFG焼き込み） |
+| テキストエンコーダ | `Qwen/Qwen3-VL-4B-Instruct` |
+| 推論コード | `pentaCoxian/iris-3b-turbo` @ `d631679` |
+| 設定 | `IRIS_QUANTIZE=int8`、UIの16:9要求（896×512）→ 1344×768で生成 |
+
+### 結果（Momo Songの`image_backend`経由、ウォーム4回）
+
+| 構成 | 1枚 | 初回（ロード＋生成） | 生成後のGPU常駐 | ピーク |
+|---|---:|---:|---:|---:|
+| int8、`IMAGE_CPU_OFFLOAD=true` | 2.06秒 | 16.7秒 | 0.07GiB | 7.8GiB |
+| int8、`IMAGE_CPU_OFFLOAD=false` | 0.94秒 | 10.3秒 | 7.2GiB | 7.8GiB |
+
+時間はテキストエンコードを含みます。オフロード時の差（約1.1秒）は、ピン留めしたCPUメモリから
+GPUへの重み転送です。同じGPUでSDXL＋LCM（CPU offload、896×512）を測り直すと3.16秒/枚でした。
+Irisは約2.3倍の画素数を、それより短い時間で生成します。
+
+単体ベンチマーク（Momo Song外の計測スクリプト、4テーマ×3シード）での参考値: bf16は1344×768で約1.0秒/枚・ピーク13.7GiB、
+int8は1.14秒/枚・ピーク7.8GiB。int8とbf16の画質差は目視で判別できませんでした。
+
+### 画質
+
+同じ題材（星空、雨の夜の街、桜の神社、夏の海辺）でSDXLと比較しました。Irisは惑星、傘の少女、石灯籠、
+「人物は遠景に小さく」などの指定を反映し、SDXLは要素の欠落や人物の大写しが目立ちました。
+"anime-style illustration"で始まる説明文で、アニメ背景画調の画像が得られます。
+看板の文字は日本語風の疑似文字になります。
+
+24GB GPUでYuE2 `fast`（ピーク約15GB）と同居させた状態での計測は未実施です。

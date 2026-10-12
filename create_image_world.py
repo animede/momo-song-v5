@@ -1,9 +1,50 @@
 import json
+import os
 
 import requests
 
-from image_backend import generate_background
+from image_backend import generate_background, image_engine
 from openai_chat import chat_req
+
+# エンジンごとのLLM向け画像プロンプト指示。
+# sdxl: SD系のタグ列(prompt/prompt_2/negative)。iris: 英語の説明文1本
+# (Iris-3BはQwen3-VLで文章を読むため説明文が効き、Turbo LoRAはCFGを焼き込み済みでnegativeを使わない)。
+_SUBJECT = {"outline": "世界観", "text2image": "画像"}
+
+
+def build_image_prompt_request(engine: str, mode: str, text: str) -> str:
+    subject = _SUBJECT[mode]
+    if engine == "iris":
+        style = os.getenv("IMAGE_ART_STYLE", "anime-style illustration").strip()
+        return (
+            f"以下の文章から想像する{subject}を、画像生成AIへの英語の説明文に変えてください。"
+            f"説明文は「{style}」という画風の指定から始め、場所・時間帯・天気・光・色・主要な物の配置を"
+            "具体的に描写した1〜3文、80語以内の自然な英文にすること。タグの羅列やmasterpiece等の品質語は使わないこと。"
+            "キャラクタは必要な場合だけ登場させ、その場合は遠景に小さく、画面の中央を避けて配置することを文中で明示すること。"
+            "回答はJSON形式で、キーはpromptの1種類だけです。解説は不要です。文章=" + text
+        )
+    return (
+        f"以下の文章から想像する{subject}をStableDiffusionのプロンプトに変えてください。masterpiece, best qualityは使うこと。"
+        "promptにはキャラクタを描いてはいけません、文章の世界観のみを描くこと。prompt_2には必要に応じて場面に登場するキャラクタを設定しても良い。 "
+        "キャラクタを描く場合は中央に大きくならないよいうに構図に配慮すること"
+        "回答はJSON形式で、キーはprompt、prompt_2、negative_prompt、negative_prompt_2の4種類だけです。解説は不要です。文章=" + text
+    )
+
+
+def parse_image_prompt(engine: str, response_json: str) -> tuple[str, str, str, str]:
+    """LLM応答(JSON)を (prompt, prompt_2, negative_prompt, negative_prompt_2) に揃える。"""
+    data = json.loads(response_json)
+    prompt = data["prompt"]
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt が空です")
+    if engine == "iris":
+        return prompt.strip(), "", "", ""
+    return (
+        prompt,
+        data.get("prompt_2", ""),
+        data.get("negative_prompt", ""),
+        data.get("negative_prompt_2", ""),
+    )
 
 #---------------------  Create Image world-------------------文章の世界観を描く
 async def create_image(url,a_client,text, mode, generate_mode,height,width, num_inference_steps=20, guidance_scale=8.0):
@@ -15,23 +56,12 @@ async def create_image(url,a_client,text, mode, generate_mode,height,width, num_
     # textが辞書型の場合、文字列に変換
     if isinstance(text, dict):
         text = json.dumps(text, ensure_ascii=False)
-    if mode=="outline":
-        #text=text.split("### 物語の要約")[1].split("#")[0]
-        print("++++++++++++++++++++++++++++++++############## 要約=",text)
-        role="あなたは賢いAIです。userの要求や質問に正しく答えること"
-        user_msg="以下の文章から想像する世界観をStableDiffusionのプロンプトに変えてください。masterpiece, best qualityは使うこと。\
-            promptにはキャラクタを描いてはいけません、文章の世界観のみを描くこと。prompt_2には必要に応じて場面に登場するキャラクタを設定しても良い。 \
-            キャラクタを描く場合は中央に大きくならないよいうに構図に配慮すること\
-            回答はJSON形式で、キーはprompt、prompt_2、negative_prompt、negative_prompt_2の4種類だけです。解説は不要です。文章="+text
-    elif mode=="text2image":
-        role="あなたは賢いAIです。userの要求や質問に正しく答えること"
-        user_msg="以下の文章から想像する画像をStableDiffusionのプロンプトに変えてください。masterpiece, best qualityは使うこと。\
-            promptにはキャラクタを描いてはいけません、文章の世界観のみを描くこと。prompt_2には必要に応じて場面に登場するキャラクタを設定しても良い。 \
-            キャラクタを描く場合は中央に大きくならないよいうに構図に配慮すること\
-            回答はJSON形式で、キーはprompt、prompt_2、negative_prompt、negative_prompt_2の4種類だけです。解説は不要です。文章="+text
-    else:
+    if mode not in ("outline", "text2image"):
         print(f"未対応の画像プロンプトモードです: {mode}")
         return None
+    engine = image_engine()
+    role="あなたは賢いAIです。userの要求や質問に正しく答えること"
+    user_msg = build_image_prompt_request(engine, mode, text)
     response_json= await chat_req(a_client,user_msg,role)
     # JSON 文字列を辞書に変換
     print("response_json=",response_json)
@@ -40,12 +70,10 @@ async def create_image(url,a_client,text, mode, generate_mode,height,width, num_
         response_json = "\n".join(response_json.splitlines()[1:])
         response_json = response_json.rsplit("```", 1)[0].strip()
     try:
-        data = json.loads(response_json)
-        prompt = data["prompt"]
-        prompt_2 = data.get("prompt_2", "")
-        negative_prompt = data.get("negative_prompt", "")
-        negative_prompt_2 = data.get("negative_prompt_2", "")
-    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        prompt, prompt_2, negative_prompt, negative_prompt_2 = parse_image_prompt(
+            engine, response_json
+        )
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
         print(f"画像プロンプトのJSON形式が不正です: {error}")
         return None
     print("Prompt:", prompt)

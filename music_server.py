@@ -196,7 +196,7 @@ async def generate_music(request: Request,
             float(cfg_scale) if cfg_scale else None, abc or None,
         )
         if image_backend() == "local":
-            # YuE2とSDXLが同じGPUを使う構成でもVRAMピークが重ならないよう直列化する。
+            # YuE2とローカル画像エンジンが同じGPUを使う構成でもVRAMピークが重ならないよう直列化する。
             audio_bytes, task_id, abc_score, truncated = await audio_task
             pil_image = await _safe_create_image(music_world, height, width)
         else:

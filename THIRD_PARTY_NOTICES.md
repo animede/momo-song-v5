@@ -26,6 +26,13 @@
 - **Diffusers画像モデル／LoRA** (任意、ローカル背景生成用) — 重みは本リポジトリに
   同梱しません。`IMAGE_MODEL_ID`、`IMAGE_LCM_LORA_ID`で指定した各配布元の
   ライセンスおよび利用条件に従ってください。
+- **Iris-3B** (任意、`IMAGE_ENGINE=iris`) — コード・重みとも Apache License 2.0。
+  https://github.com/speridlabs/iris-3b / https://huggingface.co/speridlabs/iris-3b
+- **Iris-3B Turbo LoRA と推論コード iris-3b-turbo** (任意、同上) — Apache License 2.0。
+  `tools/setup_iris.sh`が検証済みコミットを導入します。
+  https://github.com/pentaCoxian/iris-3b-turbo / https://huggingface.co/pentacoxian-dev/iris-3b-turbo-lora
+- **Qwen3-VL-4B-Instruct** (任意、Irisのテキストエンコーダ) — Apache License 2.0。
+  https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct
 
 ## 依存パッケージ
 

@@ -18,8 +18,14 @@ from music import (
     extract_truncated,
 )
 from music_server import _safe_song_filename, generate_music, health
-import image_backend as image_backend_module
-from image_backend import _decode_image, _request_remote, image_backend
+from create_image_world import build_image_prompt_request, parse_image_prompt
+from image_backend import (
+    _decode_image,
+    _request_remote,
+    image_backend,
+    image_engine,
+    iris_render_size,
+)
 from openai_chat import _fallback_command
 
 
@@ -175,27 +181,62 @@ class ImageBackendTest(unittest.TestCase):
                 _request_remote("http://image.test", {})
 
 
+class ImageEngineTest(unittest.TestCase):
+    def test_default_engine_is_sdxl(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(image_engine(), "sdxl")
 
-class LocalSdxlTest(unittest.TestCase):
-    def test_lcm_lora_file_is_named_for_offline_loading(self):
+    def test_invalid_engine_is_rejected(self):
+        with patch.dict(os.environ, {"IMAGE_ENGINE": "flux"}):
+            with self.assertRaises(ValueError):
+                image_engine()
+
+    def test_iris_render_size_keeps_ui_aspect_at_one_megapixel(self):
+        # UIの要求サイズ(16:9=896x512、4:3=768x576、各縦向き)と同じ比率で、16の倍数・約1MPにする
+        self.assertEqual(iris_render_size(896, 512), (1344, 768))
+        self.assertEqual(iris_render_size(512, 896), (768, 1344))
+        self.assertEqual(iris_render_size(768, 576), (1152, 864))
+        self.assertEqual(iris_render_size(576, 768), (864, 1152))
+
+    def test_prompt_request_follows_engine(self):
+        with patch.dict(os.environ, {}, clear=True):
+            sdxl = build_image_prompt_request("sdxl", "text2image", "夏の海")
+            iris = build_image_prompt_request("iris", "text2image", "夏の海")
+        self.assertIn("StableDiffusion", sdxl)
+        self.assertIn("negative_prompt", sdxl)
+        self.assertIn("英語の説明文", iris)
+        self.assertIn("anime-style illustration", iris)
+        self.assertNotIn("negative_prompt", iris)
+        self.assertTrue(iris.endswith("文章=夏の海"))
+
+    def test_iris_prompt_drops_tag_fields(self):
+        response = json.dumps({"prompt": " A quiet beach. ", "negative_prompt": "blurry"})
+        self.assertEqual(parse_image_prompt("iris", response), ("A quiet beach.", "", "", ""))
+
+    def test_sdxl_prompt_keeps_all_fields(self):
+        response = json.dumps({"prompt": "sea", "prompt_2": "1girl", "negative_prompt": "blurry"})
+        self.assertEqual(parse_image_prompt("sdxl", response), ("sea", "1girl", "blurry", ""))
+
+    def test_sdxl_names_lcm_lora_file_for_offline_loading(self):
         # Hub上のファイル名推測はオフラインで失敗するため、weight_nameを明示して読む
-        import sys
         from unittest.mock import MagicMock
+        import sys
+        import image_backend
 
         diffusers = MagicMock()
         pipe = diffusers.DiffusionPipeline.from_pretrained.return_value
         env = {"IMAGE_CPU_OFFLOAD": "true"}
-        with (
-            patch.dict(sys.modules, {"diffusers": diffusers}),
-            patch.dict(os.environ, env, clear=True),
-            patch.object(image_backend_module, "_LOCAL_PIPELINE", None),
-        ):
-            image_backend_module._load_local_pipeline()
+        with patch.dict(sys.modules, {"diffusers": diffusers}), patch.dict(os.environ, env, clear=True):
+            image_backend._SdxlEngine()
         pipe.load_lora_weights.assert_called_once_with(
             "latent-consistency/lcm-lora-sdxl",
             adapter_name="lcm",
             weight_name="pytorch_lora_weights.safetensors",
         )
+
+    def test_empty_prompt_is_rejected(self):
+        with self.assertRaises(ValueError):
+            parse_image_prompt("iris", json.dumps({"prompt": "  "}))
 
 
 if __name__ == "__main__":

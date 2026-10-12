@@ -62,6 +62,10 @@ cp .env.example .env
 # .envで IMAGE_BACKEND=local を設定
 ```
 
+画像エンジンは`IMAGE_ENGINE`で切り替えます。既定の`sdxl`はSDXL＋LCM-LoRA、`iris`は
+Iris-3B＋4-step Turbo LoRAです。`iris`では作詞LLMへの画像プロンプト指示も英語の説明文向けに切り替わり、
+UIの縦横比のまま約1MP（16:9なら1344×768）で生成します。導入は`tools/setup_iris.sh`です。
+
 画像を生成しない場合は`IMAGE_BACKEND=off`のままで構いません。リモート画像APIのPNG仕様、
 ローカルSDXL＋LCM-LoRAの設定、LLM要件は
 [外部サービス要件](docs/EXTERNAL_SERVICES.md)にまとめています。
