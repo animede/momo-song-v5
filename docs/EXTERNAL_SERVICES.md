@@ -59,6 +59,9 @@ CPU版`llama-server`を自動起動して同じリクエストを再送します
 既定値は`Linaqruf/animagine-xl-2.0`と`latent-consistency/lcm-lora-sdxl`、4 steps、
 guidance scale 1.0です。モデルは初回生成時に遅延ロードされます。`IMAGE_MODEL_ID`には
 Hugging FaceのモデルIDまたはローカルの単一`.safetensors`ファイルを指定できます。
+`IMAGE_LCM_LORA_ID`にHugging FaceのIDを指定した場合は、リポジトリ内の重みファイル名
+`IMAGE_LCM_LORA_WEIGHT_NAME`（既定`pytorch_lora_weights.safetensors`）を明示して読み込みます。
+これにより、取得済みキャッシュから`HF_HUB_OFFLINE=1`で起動できます。
 
 RTX PRO 4000 BlackwellのようにYuE2と画像生成が同じGPUを共有する場合、Momo Song v5は
 YuE2の音声生成完了後に画像を生成し、推論時のVRAMピークを重ねません。さらに既定では

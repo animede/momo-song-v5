@@ -22,6 +22,10 @@ Momo Song v5の初回公開候補版です。
 - 音楽生成サーバの名称とセットアップ案内をYUE2-Refined-Engineへ統一
 - Gemma 4 E2BをCPU実行する最小VRAM構成を文書化
 
+### Fixed
+
+- `HF_HUB_OFFLINE=1`でローカルSDXLのLCM-LoRA読み込みが失敗する問題を修正（重みファイル名を明示）
+
 ### Security
 
 - 既定の待受先をループバックに限定

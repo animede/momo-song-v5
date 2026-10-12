@@ -77,7 +77,14 @@ def _load_local_pipeline():
             "IMAGE_LCM_LORA_ID", "latent-consistency/lcm-lora-sdxl"
         ).strip()
         if lcm_lora:
-            pipe.load_lora_weights(lcm_lora, adapter_name="lcm")
+            # Diffusers guesses the weight file by listing the Hub repo, which fails offline
+            # even with a complete cache; naming the file skips the listing.
+            lora_options = {}
+            if not Path(lcm_lora).is_file():
+                lora_options["weight_name"] = os.getenv(
+                    "IMAGE_LCM_LORA_WEIGHT_NAME", "pytorch_lora_weights.safetensors"
+                ).strip()
+            pipe.load_lora_weights(lcm_lora, adapter_name="lcm", **lora_options)
             pipe.set_adapters(["lcm"], adapter_weights=[1.0])
 
         if os.getenv("IMAGE_CPU_OFFLOAD", "true").lower() in {"1", "true", "yes", "on"}:

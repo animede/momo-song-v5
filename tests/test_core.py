@@ -18,6 +18,7 @@ from music import (
     extract_truncated,
 )
 from music_server import _safe_song_filename, generate_music, health
+import image_backend as image_backend_module
 from image_backend import _decode_image, _request_remote, image_backend
 from openai_chat import _fallback_command
 
@@ -172,6 +173,29 @@ class ImageBackendTest(unittest.TestCase):
         with patch("image_backend.requests.post", return_value=response):
             with self.assertRaisesRegex(ValueError, "must return image/png"):
                 _request_remote("http://image.test", {})
+
+
+
+class LocalSdxlTest(unittest.TestCase):
+    def test_lcm_lora_file_is_named_for_offline_loading(self):
+        # Hub上のファイル名推測はオフラインで失敗するため、weight_nameを明示して読む
+        import sys
+        from unittest.mock import MagicMock
+
+        diffusers = MagicMock()
+        pipe = diffusers.DiffusionPipeline.from_pretrained.return_value
+        env = {"IMAGE_CPU_OFFLOAD": "true"}
+        with (
+            patch.dict(sys.modules, {"diffusers": diffusers}),
+            patch.dict(os.environ, env, clear=True),
+            patch.object(image_backend_module, "_LOCAL_PIPELINE", None),
+        ):
+            image_backend_module._load_local_pipeline()
+        pipe.load_lora_weights.assert_called_once_with(
+            "latent-consistency/lcm-lora-sdxl",
+            adapter_name="lcm",
+            weight_name="pytorch_lora_weights.safetensors",
+        )
 
 
 if __name__ == "__main__":
