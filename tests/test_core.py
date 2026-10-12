@@ -281,7 +281,9 @@ class ImageEngineTest(unittest.TestCase):
         diffusers = MagicMock()
         pipe = diffusers.DiffusionPipeline.from_pretrained.return_value
         env = {"IMAGE_CPU_OFFLOAD": "true"}
-        with patch.dict(sys.modules, {"diffusers": diffusers}), patch.dict(os.environ, env, clear=True):
+        # CIは基本依存だけを入れるため、torchとdiffusersの両方を差し替える
+        stubs = {"diffusers": diffusers, "torch": MagicMock()}
+        with patch.dict(sys.modules, stubs), patch.dict(os.environ, env, clear=True):
             image_backend._SdxlEngine()
         pipe.load_lora_weights.assert_called_once_with(
             "latent-consistency/lcm-lora-sdxl",
