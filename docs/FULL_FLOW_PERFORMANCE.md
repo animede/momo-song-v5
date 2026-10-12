@@ -14,6 +14,8 @@ Web UIと同じHTTP経路を使用し、次の全工程を連続実行しまし�
 
 環境はRTX PRO 4000 Blackwell 24GB、YuE2 fast/vLLM/FP8、Gemma 4 E4B、
 Animagine XL 2.0＋LCM-LoRAです。YuE2と画像生成は同じGPUを使用し、直列実行しています。
+この計測は画像エンジン`sdxl`で行いました。`iris`の画像生成単体の実測は
+[ローカル背景画像生成の実測](IMAGE_PERFORMANCE.md#iris-3b-turbo)を参照してください。
 
 ## 結果
 

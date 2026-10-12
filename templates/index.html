@@ -183,6 +183,10 @@
                     <label><input type="radio" name="img_orientation" value="landscape" checked>横</label>
                     <label><input type="radio" name="img_orientation" value="portrait">縦</label>
                   </div>
+                  <div id="image-engine-row" style="margin-top: 5px; display: none;">
+                    <label for="image_engine">画像エンジン:</label>
+                    <select id="image_engine" name="image_engine"></select>
+                  </div>
                 </div>
                 <div class="music-backend-row">
                   <div class="form-item">
@@ -309,7 +313,7 @@
           'ジャンル（任意）': 'Genre (optional)', 'ムード（任意）': 'Mood (optional)', '楽器（任意）': 'Instruments (optional)',
           '音楽設定': 'Music settings',
           'ボーカルなしバージョン': 'Instrumental version', '表示パラメータ': 'Image settings',
-          '画像サイズ:': 'Image size:', '向き:': 'Orientation:', '横': 'Landscape', '縦': 'Portrait',
+          '画像サイズ:': 'Image size:', '画像エンジン:': 'Image engine:', '向き:': 'Orientation:', '横': 'Landscape', '縦': 'Portrait',
           '作曲モード': 'Composition mode',
           'full（楽譜＋コード進行を生成・編集可）': 'full (score + chords, editable)',
           'melody（メロディのみ）': 'melody (melody only)',
@@ -689,6 +693,37 @@
         document.getElementById('song-history-empty').style.display = 'none';
       }
 
+// 画像エンジンの選択肢はサーバ(.envと導入済みパッケージ)から取得する。
+// 選択はこのブラウザに記憶し、未選択や導入されていないエンジンなら.envの既定値に戻す。
+const imageEngineSelect = document.getElementById('image_engine');
+async function loadImageEngines() {
+  try {
+    const response = await fetch('/image_engines');
+    if (!response.ok) return;
+    const options = await response.json();
+    const available = options.engines.filter(engine => engine.available);
+    if (options.backend === 'off' || available.length === 0) return;
+    imageEngineSelect.replaceChildren(...available.map(engine => new Option(engine.label, engine.key)));
+    let saved = null;
+    try { saved = localStorage.getItem('momo-image-engine'); } catch (error) { /* 保存不可の環境 */ }
+    const keys = available.map(engine => engine.key);
+    imageEngineSelect.value = keys.includes(saved) ? saved
+      : (keys.includes(options.default) ? options.default : keys[0]);
+    document.getElementById('image-engine-row').style.display = '';
+  } catch (error) {
+    console.warn('画像エンジン一覧を取得できませんでした:', error);
+  }
+}
+imageEngineSelect.addEventListener('change', () => {
+  try { localStorage.setItem('momo-image-engine', imageEngineSelect.value); } catch (error) { /* 保存不可の環境 */ }
+});
+loadImageEngines();
+
+// 未表示(画像生成off・取得失敗)なら空を送り、サーバ側の.env既定値を使わせる
+function selectedImageEngine() {
+  return document.getElementById('image-engine-row').style.display === 'none' ? '' : imageEngineSelect.value;
+}
+
 // 画像生成ボタン押下時などに呼び出す
 function getImageSizeParams() {
   const aspect = document.querySelector('input[name="img_aspect"]:checked').value;
@@ -966,6 +1001,7 @@ function getImageSizeParams() {
           const { width, height } = getImageSizeParams();
           formData.append('height', height);
           formData.append('width', width);
+          formData.append('image_engine', selectedImageEngine());
           const response = await fetch('/generate_music', { method: 'POST', body: formData });
           const data = await response.json();
           if (!response.ok || data.err) throw new Error(data.err || `HTTP ${response.status}`);
@@ -1440,6 +1476,7 @@ function getImageSizeParams() {
           formData.append('music_world', data_music_world);
           formData.append('height', height);
           formData.append('width', width);
+          formData.append('image_engine', selectedImageEngine());
           // ボーカルなしチェックボックスの値を追加
           const noVocalChecked = document.getElementById('no_vocal').checked;
           console.log("ボーカルなしチェックボックス状態:", noVocalChecked);

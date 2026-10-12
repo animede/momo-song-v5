@@ -34,7 +34,7 @@
 |---|---|---|
 | [YUE2-Refined-Engine](https://github.com/animede/YUE2-Refined-Engine) | 必須 | YuE2音楽生成APIサーバ。BF16対応NVIDIA GPU、VRAM実測9〜15GB |
 | OpenAI互換LLM API | 必須 | 作詞用。Gemma系で動作確認(gemma-4-31B / gemma-4-E4B) |
-| 背景画像生成 | 任意 | `off` / PNG対応リモートAPI / ローカルDiffusers。無効・失敗時は選択中の初期背景を維持 |
+| 背景画像生成 | 任意 | `off` / PNG対応リモートAPI / ローカル（SDXL＋LCM-LoRA または Iris-3B Turbo、UIで切替）。無効・失敗時は選択中の初期背景を維持 |
 | faster-whisper入りvenv | 任意 | インスト生成のASR検査(`MOMO_ASR_PYTHON`) |
 | SheetSage2レンダラ | 任意 | 楽譜PDF出力。`tools/setup_score_renderer.sh`で取得(**CC BY-NC 4.0**) |
 
@@ -65,9 +65,10 @@ cp .env.example .env
 画像エンジンは`IMAGE_ENGINE`で切り替えます。既定の`sdxl`はSDXL＋LCM-LoRA、`iris`は
 Iris-3B＋4-step Turbo LoRAです。`iris`では作詞LLMへの画像プロンプト指示も英語の説明文向けに切り替わり、
 UIの縦横比のまま約1MP（16:9なら1344×768）で生成します。導入は`tools/setup_iris.sh`です。
+画像生成が有効なら、UIの「表示パラメータ → 画像エンジン」で曲ごとに切り替えられます（`IMAGE_ENGINE`は既定値）。
 
 画像を生成しない場合は`IMAGE_BACKEND=off`のままで構いません。リモート画像APIのPNG仕様、
-ローカルSDXL＋LCM-LoRAの設定、LLM要件は
+ローカル画像エンジン（SDXL／Iris）の設定、LLM要件は
 [外部サービス要件](docs/EXTERNAL_SERVICES.md)にまとめています。
 RTX PRO 4000 Blackwellでは、YuE2待機中との共存状態で896×512をウォーム平均約3.72秒、
 GPU使用量の増分約5.8GiBで生成できました。詳細は
@@ -153,6 +154,8 @@ YUE2_API_URL=http://127.0.0.1:8002
 CUDA_VISIBLE_DEVICES=1
 
 IMAGE_BACKEND=local
+# UIの画像エンジン既定値。irisを使う場合は tools/setup_iris.sh で導入
+IMAGE_ENGINE=sdxl
 IMAGE_MODEL_ID=Linaqruf/animagine-xl-2.0
 IMAGE_LCM_LORA_ID=latent-consistency/lcm-lora-sdxl
 IMAGE_CPU_OFFLOAD=true
@@ -191,13 +194,15 @@ Gemma 4 E4BをGPUで動かさず、Gemma 4 E2B Q4_K_MをCPUフォールバック
 |---|---:|
 | Gemma 4 E2B CPU | ほぼ0GB |
 | YuE2 `fast-lowvram` | ピーク約9GB |
-| ローカル画像生成 | 画像生成フェーズの増分約5.8GB |
+| ローカル画像生成（SDXL） | 画像生成フェーズの増分約5.8GB |
+| ローカル画像生成（Iris int8） | 画像生成フェーズのピーク約7.8GB |
 | 設計上の最小GPU | 12GB級 |
 | 安全余裕を含む推奨 | 16GB以上 |
 | 全フロー実測済み | 24GB |
 
-YuE2と画像生成は直列実行するため、上記の約9GBと約5.8GBを同時に
+YuE2と画像生成は直列実行するため、上記の約9GBと画像生成分を同時に
 確保するわけではありません。ただし、12GB GPUでの音楽・画像を含む全フローは未実測です。
+IrisのCPU offloadは重みのピン留めコピー約7.2GiBをシステムRAMに常駐させます。
 実運用ではドライバメモリや一時バッファを考慮し、16GB以上を推奨します。
 また、CPU LLMと画像モデルのCPU offloadには別途システムRAMが必要です。
 
@@ -225,7 +230,7 @@ IMAGE_GUIDANCE_SCALE=1.0
 ./start.sh
 ```
 
-検証した実行順序は「LLMによる作詞→YuE2による音楽生成→Diffusersによる背景画像生成」です。
+検証した実行順序は「LLMによる作詞→YuE2による音楽生成→ローカル画像エンジンによる背景画像生成」です。
 YuE2と画像生成を直列化することでVRAMピークの重なりを避け、画像生成後はCPU offloadで
 画像モデルをCPU側へ戻します。検証時の処理時間とVRAM使用量は
 [全生成フローの実測](docs/FULL_FLOW_PERFORMANCE.md)と[ローカル背景画像生成の実測](docs/IMAGE_PERFORMANCE.md)を参照してください。

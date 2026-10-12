@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 import io, base64, json
 from openai_chat import  AsyncOpenAI
 from create_image_world import create_image
-from image_backend import image_backend
+from image_backend import IMAGE_ENGINES, image_backend, image_engine_options
 from music import (
     music_generation, generate_song,
     yue2_run_task, YUE2_PLAN_ENDPOINT, YUE2_EDIT_ENDPOINT, YUE2_REGENERATE_ENDPOINT,
@@ -52,6 +52,12 @@ with (PROJECT_DIR / "genre_tags.json").open("r", encoding="utf-8") as f:
 @app.get('/')
 async def read_index():
     return FileResponse(PROJECT_DIR / 'templates' / 'index.html')
+
+
+@app.get('/image_engines')
+async def image_engines():
+    """UIの画像エンジン選択肢。既定値は.envのIMAGE_ENGINE。"""
+    return image_engine_options()
 
 
 @app.get('/health')
@@ -141,7 +147,7 @@ async def generate(
     return JSONResponse({"result":result,"lyrics_dict": lyrics_dict, "music_world":music_world})
 
 
-async def _safe_create_image(music_world, height, width):
+async def _safe_create_image(music_world, height, width, engine=None):
     """画像生成の失敗（LLM/画像API停止など）を握りつぶして None を返す。"""
     try:
         if image_backend() == "off":
@@ -150,6 +156,7 @@ async def _safe_create_image(music_world, height, width):
             sdxl_url, a_client, music_world, "text2image", "t2i", height, width,
             num_inference_steps=int(os.getenv("IMAGE_STEPS", "4")),
             guidance_scale=float(os.getenv("IMAGE_GUIDANCE_SCALE", "1.0")),
+            engine=engine,
         )
     except Exception as error:
         print(f"画像生成に失敗しました（選択中の背景画像を維持します）: {error}")
@@ -180,8 +187,17 @@ async def generate_music(request: Request,
                          seed: str = Form(""),
                          cot: str = Form("full"),
                          cfg_scale: str = Form(""),
-                         abc: str = Form("")):
+                         abc: str = Form(""),
+                         image_engine_name: str = Form("", alias="image_engine")):
     # 注: v4にあった .replace(" ", "") は英語のstyle記述文や歌詞のスペースを壊すため廃止
+    # 空なら.envのIMAGE_ENGINE。既定値の解決は画像生成側で行い、画像を作らない構成では
+    # 設定の誤りが音楽生成を止めないようにする。
+    engine = image_engine_name.strip().lower() or None
+    if engine is not None and engine not in IMAGE_ENGINES:
+        return JSONResponse(
+            {'err': f"image_engine は {', '.join(IMAGE_ENGINES)} のいずれかを指定してください"},
+            status_code=422,
+        )
     music_world = json.loads(music_world) if music_world.strip() else {}
     print("music_world=",music_world)
     lyrics_dict = json.loads(lyrics_dict)
@@ -198,9 +214,9 @@ async def generate_music(request: Request,
         if image_backend() == "local":
             # YuE2とローカル画像エンジンが同じGPUを使う構成でもVRAMピークが重ならないよう直列化する。
             audio_bytes, task_id, abc_score, truncated = await audio_task
-            pil_image = await _safe_create_image(music_world, height, width)
+            pil_image = await _safe_create_image(music_world, height, width, engine)
         else:
-            image_task = _safe_create_image(music_world, height, width)
+            image_task = _safe_create_image(music_world, height, width, engine)
             (audio_bytes, task_id, abc_score, truncated), pil_image = await asyncio.gather(
                 audio_task, image_task
             )

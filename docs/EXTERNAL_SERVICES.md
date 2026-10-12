@@ -50,6 +50,19 @@ SDXL（CLIP、77トークンで切り捨て）より正確に反映されます�
 
 `remote`でも`IMAGE_ENGINE`はプロンプト形式を決めます。リモートサーバのモデルに合わせて設定してください。
 
+#### UIでの切り替え
+
+`IMAGE_ENGINE`は既定値です。画像生成が有効な場合、UIの「生成パラメータ → 表示パラメータ → 画像エンジン」で
+曲ごとにエンジンを選べます。選択はブラウザに記憶されます。
+
+- UIは`GET /image_engines`で選択肢を取得します。応答は`backend`、`default`（`IMAGE_ENGINE`）、
+  `engines`（`key`、`label`、`available`）です。`local`では導入済みのエンジンだけが`available`になり、
+  `remote`ではプロンプト形式の選択として全エンジンを出します。`IMAGE_BACKEND=off`では選択欄を表示しません。
+- `POST /generate_music`の`image_engine`（`sdxl`／`iris`、空なら既定値）が、その曲の画像エンジンです。
+  それ以外の値は422を返し、音楽生成も行いません。
+- `local`のエンジンは初回使用時に読み込み、以後はプロセス内に保持します。両方を使うと両方のメモリを使います
+  （`IMAGE_CPU_OFFLOAD=true`ならGPU上には生成中のエンジンだけが載ります）。
+
 ### remote API
 
 `POST {IMAGE_API_URL}/generate/`へmultipart formで以下を送ります。

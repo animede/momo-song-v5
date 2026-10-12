@@ -10,7 +10,9 @@ Momo Song v5の最初の公開版です。OpenAI互換LLMによる作詞、
 - ABC楽譜のテキスト／五線譜表示、編集後の再生成、同じ楽譜での別テイク
 - 楽譜だけを先に作り、確認・編集してから音声化するワークフロー
 - OpenAI互換LLMによる作詞と、CPU版Gemma 4 E2Bへの任意フォールバック
-- ローカルDiffusersまたはPNG/JPEG/WebP対応APIによる背景画像生成
+- ローカル画像エンジンまたはPNG/JPEG/WebP対応APIによる背景画像生成
+- 背景画像エンジンをUIで曲ごとに切替: SDXL＋LCM-LoRA、またはIris-3B＋4-step Turbo LoRA
+  （作詞LLMへのプロンプト指示もエンジンに合わせて切替、Irisは約1MPで生成）
 - インストゥルメンタル生成と任意のASR検査
 - FLAC、歌詞、ABC楽譜をまとめた履歴ZIPダウンロード
 - LLM、音楽、画像、Web UIを1台のPCで動かす構成例
@@ -30,7 +32,8 @@ YuE2およびSheetSage2のモデル重みには非商用条件を含む別ライ
 
 - 歌詞生成
 - 通常曲とインストゥルメンタル曲の生成
-- ローカル背景画像生成
+- ローカル背景画像生成（SDXL、Iris-3B Turbo、UIでの切替）
+- 取得済みキャッシュからのオフライン起動（`HF_HUB_OFFLINE=1`）
 - ABC楽譜のプラン、編集、再生成、別テイク
 - PDF／SVG／PNGの楽譜出力
 - FLAC、歌詞、ABCを含む履歴ZIP

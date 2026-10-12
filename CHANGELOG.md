@@ -13,6 +13,7 @@ Momo Song v5の初回公開候補版です。
 - OpenAI互換LLMによる作詞と、CPU版Gemmaへの任意フォールバック
 - ローカルDiffusersまたはPNG/JPEG/WebP対応APIによる背景画像生成
 - 背景画像エンジンの切替(`IMAGE_ENGINE=sdxl|iris`)。Iris-3B＋4-step Turbo LoRAでは、LLMが英語の説明文プロンプトを書き、UIの縦横比のまま約1MPで生成
+- UIの画像エンジン選択（曲ごとに切替、ブラウザに記憶）と`GET /image_engines`
 - インストゥルメンタル生成と任意のASR検査
 - 生成履歴のFLAC・歌詞・ABC一括ZIPダウンロード
 - 1台のPCでLLM・音楽・画像生成を動かす構成例

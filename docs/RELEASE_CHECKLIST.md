@@ -1,6 +1,6 @@
 # Momo Song v5 公開前チェックリスト
 
-最終更新: 2026-09-28
+最終更新: 2026-10-12
 
 ## 完了
 
@@ -22,6 +22,8 @@
 - [x] 新規Python 3.12 venvへ基本依存を導入し、構文検査・単体テスト・Web起動を確認
 - [x] 歌詞生成、通常曲、インスト曲、ローカル画像、楽譜編集、別テイク、履歴ZIPを一巡
 - [x] SheetSage2レンダラでPDF/SVG/PNG出力を確認
+- [x] `HF_HUB_OFFLINE=1`でローカルSDXLのLCM-LoRAを読み込めることを確認（修正前は失敗を再現）
+- [x] 画像エンジン切替（`IMAGE_ENGINE`、UI選択、`GET /image_engines`）を単体テストと実サーバで確認
 
 ## 公開前に確認すること
 
@@ -35,6 +37,9 @@
 - [x] 背景画像API停止時に選択中の初期背景を維持することを単体テストで確認
 - [ ] PNG対応リモート画像APIとの実生成を確認
 - [x] RTX PRO 4000 BlackwellでローカルSDXL＋LCM-LoRAの速度とVRAMを計測
+- [x] RTX PRO 5000 BlackwellでローカルIris-3B Turboの速度とVRAMを計測
+- [ ] 24GB GPUでYuE2 `fast`とIris-3B Turboを同居させた全フローを計測
+- [ ] モデル未取得の環境で`tools/setup_iris.sh --download`からIrisの初回生成までを再現
 - [ ] `MOMO_ASR_PYTHON`設定時のインストゥルメンタルASR検査を確認
 - [ ] ローカルLLM用`requirements-local-llm.txt`とGGUFモデル設定を確認
 

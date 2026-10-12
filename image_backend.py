@@ -12,6 +12,7 @@ engine also decides how the LLM writes the image prompt (see
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import math
 import os
 import sys
@@ -40,11 +41,44 @@ def image_backend() -> str:
     return backend
 
 
-def image_engine() -> str:
-    engine = os.getenv("IMAGE_ENGINE", "sdxl").strip().lower()
+IMAGE_ENGINE_LABELS = {"sdxl": "SDXL + LCM", "iris": "Iris-3B Turbo"}
+
+
+def image_engine(requested: str | None = None) -> str:
+    """The engine for one generation: ``requested`` (from the UI) or the IMAGE_ENGINE default."""
+    engine = (requested or "").strip().lower() or os.getenv("IMAGE_ENGINE", "sdxl").strip().lower()
     if engine not in IMAGE_ENGINES:
         raise ValueError(f"IMAGE_ENGINE must be one of {', '.join(IMAGE_ENGINES)}")
     return engine
+
+
+def _engine_installed(engine: str) -> bool:
+    if engine == "sdxl":
+        return importlib.util.find_spec("diffusers") is not None
+    if os.getenv("IRIS_CODE_DIR", "").strip():
+        return (Path(os.environ["IRIS_CODE_DIR"]) / "src" / "iris3b").is_dir()
+    return importlib.util.find_spec("iris3b") is not None
+
+
+def image_engine_options() -> dict:
+    """What the UI may offer: the default engine and, per engine, whether it can run.
+
+    A remote server runs whatever model it has, so the engine there only picks the
+    prompt style and every engine is offered; locally an engine needs its package.
+    """
+    backend = image_backend()
+    return {
+        "backend": backend,
+        "default": image_engine(),
+        "engines": [
+            {
+                "key": engine,
+                "label": IMAGE_ENGINE_LABELS[engine],
+                "available": backend == "remote" or _engine_installed(engine),
+            }
+            for engine in IMAGE_ENGINES
+        ],
+    }
 
 
 def _decode_image(data: bytes) -> Image.Image:
@@ -269,15 +303,16 @@ def _local_engine(name: str):
     return engine
 
 
-def _generate_local(data: dict) -> Image.Image:
+def _generate_local(data: dict, engine: str | None = None) -> Image.Image:
+    # Engines load lazily and stay loaded, so switching back and forth costs one load each.
     with _LOCAL_ENGINE_LOCK:
-        return _local_engine(image_engine()).generate(data)
+        return _local_engine(image_engine(engine)).generate(data)
 
 
-async def generate_background(url: str, data: dict) -> Image.Image | None:
+async def generate_background(url: str, data: dict, engine: str | None = None) -> Image.Image | None:
     backend = image_backend()
     if backend == "off":
         return None
     if backend == "remote":
         return await asyncio.to_thread(_request_remote, url, data)
-    return await asyncio.to_thread(_generate_local, data)
+    return await asyncio.to_thread(_generate_local, data, engine)

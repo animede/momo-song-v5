@@ -135,10 +135,36 @@ class ServerHelpersTest(unittest.TestCase):
                     cot="full",
                     cfg_scale="",
                     abc="",
+                    image_engine_name="",
                 )
             )
         payload = json.loads(response.body)
         self.assertIsNone(payload["image_base64"])
+
+    @staticmethod
+    def _generate(image_engine_name):
+        song = {"title": "test", "lyrics": {"verse": "hello"}, "genre": "pop"}
+        return generate_music(
+            None, lyrics_dict=json.dumps(song), music_world="{}", height=512, width=896,
+            no_vocal=False, vocal_language="ja", bpm="", key_scale="", seed="", cot="full",
+            cfg_scale="", abc="", image_engine_name=image_engine_name,
+        )
+
+    def test_requested_image_engine_reaches_image_generation(self):
+        create_image = AsyncMock(return_value=None)
+        with (
+            patch.dict(os.environ, {"IMAGE_BACKEND": "remote"}),
+            patch("music_server.generate_song", return_value=(b"flac", "task-1", "X:1", {})),
+            patch("music_server._safe_create_image", new=create_image),
+        ):
+            asyncio.run(self._generate(" Iris "))
+        self.assertEqual(create_image.await_args.args[-1], "iris")
+
+    def test_unknown_image_engine_is_rejected_before_generation(self):
+        with patch("music_server.generate_song") as generate_song:
+            response = asyncio.run(self._generate("flux"))
+        self.assertEqual(response.status_code, 422)
+        generate_song.assert_not_called()
 
 
 class ImageBackendTest(unittest.TestCase):
@@ -185,6 +211,35 @@ class ImageEngineTest(unittest.TestCase):
     def test_default_engine_is_sdxl(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(image_engine(), "sdxl")
+
+    def test_requested_engine_overrides_env_default(self):
+        with patch.dict(os.environ, {"IMAGE_ENGINE": "sdxl"}):
+            self.assertEqual(image_engine("iris"), "iris")
+            self.assertEqual(image_engine(""), "sdxl")
+
+    def test_engine_options_offer_only_installed_local_engines(self):
+        import image_backend
+
+        env = {"IMAGE_BACKEND": "local", "IMAGE_ENGINE": "iris"}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(image_backend, "_engine_installed", side_effect=lambda e: e == "sdxl"),
+        ):
+            options = image_backend.image_engine_options()
+        self.assertEqual(options["default"], "iris")
+        self.assertEqual(
+            {e["key"]: e["available"] for e in options["engines"]}, {"sdxl": True, "iris": False}
+        )
+
+    def test_remote_offers_every_engine_as_prompt_style(self):
+        import image_backend
+
+        with (
+            patch.dict(os.environ, {"IMAGE_BACKEND": "remote"}, clear=True),
+            patch.object(image_backend, "_engine_installed", return_value=False),
+        ):
+            options = image_backend.image_engine_options()
+        self.assertTrue(all(e["available"] for e in options["engines"]))
 
     def test_invalid_engine_is_rejected(self):
         with patch.dict(os.environ, {"IMAGE_ENGINE": "flux"}):

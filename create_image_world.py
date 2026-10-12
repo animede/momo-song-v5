@@ -47,7 +47,7 @@ def parse_image_prompt(engine: str, response_json: str) -> tuple[str, str, str, 
     )
 
 #---------------------  Create Image world-------------------文章の世界観を描く
-async def create_image(url,a_client,text, mode, generate_mode,height,width, num_inference_steps=20, guidance_scale=8.0):
+async def create_image(url,a_client,text, mode, generate_mode,height,width, num_inference_steps=20, guidance_scale=8.0, engine=None):
     print("text=",text)
     print("mode=",mode)
     print("generate_mode=",generate_mode)
@@ -59,7 +59,7 @@ async def create_image(url,a_client,text, mode, generate_mode,height,width, num_
     if mode not in ("outline", "text2image"):
         print(f"未対応の画像プロンプトモードです: {mode}")
         return None
-    engine = image_engine()
+    engine = image_engine(engine)
     role="あなたは賢いAIです。userの要求や質問に正しく答えること"
     user_msg = build_image_prompt_request(engine, mode, text)
     response_json= await chat_req(a_client,user_msg,role)
@@ -85,9 +85,10 @@ async def create_image(url,a_client,text, mode, generate_mode,height,width, num_
         negative_prompt, negative_prompt_2, height, width,
         num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
+        engine=engine,
     )
 
-async def generate_image(url,pt2,np2,gen_mode,prompt,prompt_2,negative_prompt,negative_prompt_2,height,width,num_inference_steps=20,guidance_scale=8.0):
+async def generate_image(url,pt2,np2,gen_mode,prompt,prompt_2,negative_prompt,negative_prompt_2,height,width,num_inference_steps=20,guidance_scale=8.0,engine=None):
     # 汎用画像生成のためのリクエストを作成
     #np2はnegative_prompt_2の利用・停止を示すフラグ
     #pt2はprompt_2の利用・停止を示すフラグ
@@ -120,12 +121,12 @@ async def generate_image(url,pt2,np2,gen_mode,prompt,prompt_2,negative_prompt,ne
         "height":height, #指定
     }
 
-    return await request_imag(url, data)
+    return await request_imag(url, data, engine=engine)
 
 # API サーバrequest モジュール
-async def request_imag(url,data,files=None):
+async def request_imag(url,data,files=None,engine=None):
     try:
-        return await generate_background(url, data)
+        return await generate_background(url, data, engine)
     except requests.exceptions.RequestException as e:
         print(f"画像生成サーバへの接続に失敗しました: {e}")
         return None
