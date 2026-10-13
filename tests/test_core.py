@@ -12,10 +12,12 @@ from music import (
     _extract_json,
     _normalize_lyrics_sections,
     _raise_for_yue2_status,
+    _validate_generated_song,
     build_music_description,
     build_style_text,
     convert_lyrics_dict_to_text,
     extract_truncated,
+    gen_lyrics,
 )
 from music_server import _safe_song_filename, generate_music, health
 from create_image_world import build_image_prompt_request, parse_image_prompt
@@ -58,6 +60,69 @@ class LyricsHelpersTest(unittest.TestCase):
         self.assertIn("新しい一歩", description["message"])
         self.assertIn("未来への希望", description["message"])
         self.assertIn("warm piano pop", description["message"])
+
+    def test_rejects_instruction_echo_as_lyrics(self):
+        with self.assertRaisesRegex(ValueError, "応答文"):
+            _validate_generated_song({
+                "title": "承知いたしました。",
+                "lyrics": {
+                    "verse": "JSONデータに基づいて、ユーザーの作曲の意図を判断します。",
+                    "chorus": "title、lyrics、genreを生成します。",
+                    "bridge": "指定された形式にします。",
+                    "outro": "atmosphereも生成します。",
+                },
+                "genre": "pop",
+            }, min_lyrics_lines=1)
+
+    def test_rejects_schema_description_inside_lyrics(self):
+        with self.assertRaisesRegex(ValueError, "説明文"):
+            _validate_generated_song({
+                "title": "未来の設計図",
+                "lyrics": {
+                    "verse": "JSONデータに基づいて処理します。",
+                    "chorus": "ユーザーの作曲の意図を判断します。",
+                    "bridge": "titleとlyricsを指定された形式にします。",
+                    "outro": "genreとatmosphereを生成します。",
+                },
+                "genre": "pop",
+            }, min_lyrics_lines=1)
+
+    def test_accepts_complete_song_payload(self):
+        sections = {
+            "verse": "朝焼けを見上げて歩く\n新しい風が頬をなでる\n昨日の涙をそっと拭う\n小さな一歩を踏み出す",
+            "chorus": "光の先へ手を伸ばそう\n重なる声を胸に抱こう\n迷いながらも進んでゆく\n明日の空へ歌を届ける",
+            "bridge": "遠回りした道も宝物\n出会えた笑顔を忘れない\n静かな勇気が目を覚まして\n心の扉を開いてゆく",
+            "outro": "夕暮れの街に灯りがともる\n続いてゆく道を照らしている\nまた会う日まで歌い続けよう\n新しい一歩を信じている",
+        }
+        song = _validate_generated_song({
+            "title": "新しい一歩", "lyrics": sections, "genre": "warm piano pop"
+        })
+        self.assertEqual(song["lyrics"], sections)
+
+    def test_gen_lyrics_retries_semantically_invalid_json(self):
+        invalid = {
+            "title": "承知いたしました。",
+            "lyrics": {"verse": "JSONデータに基づいて生成します。"},
+            "genre": "pop",
+        }
+        valid = {
+            "title": "朝の向こうへ",
+            "lyrics": {
+                name: "\n".join(f"{name}の歌詞{i}" for i in range(1, 5))
+                for name in ("verse", "chorus", "bridge", "outro")
+            },
+            "genre": "uplifting piano pop, expressive vocal, warm piano, lyrical melody",
+            "theme": "希望",
+            "atmosphere": "明るい",
+        }
+        llm_json = AsyncMock(side_effect=[invalid, valid])
+        with patch("music.llm_json", new=llm_json):
+            result, song, _, _ = asyncio.run(
+                gen_lyrics(None, None, "pop", "希望", None, "piano", {}, "remote")
+            )
+        self.assertTrue(result)
+        self.assertEqual(song["title"], "朝の向こうへ")
+        self.assertEqual(llm_json.await_count, 2)
 
 
 class Yue2HelpersTest(unittest.TestCase):

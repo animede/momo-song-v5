@@ -32,11 +32,20 @@ YUE2_POLL_INTERVAL = 2
 YUE2_POLL_TIMEOUT = 900
 
 
-async def llm(user_msg, music_backend="remote"):
+DEFAULT_SYSTEM_ROLE = "あなたは賢いAIです。userの要求や質問に正しく答えること"
+JSON_SYSTEM_ROLE = (
+    "あなたはJSON生成APIです。指定されたスキーマのJSONオブジェクトだけを返してください。"
+    "承諾、前置き、説明、Markdownは出力しないでください。"
+)
+
+
+async def llm(user_msg, music_backend="remote", system_role=None):
     print("LLM")
     if music_backend == "local_cpp":
         return {"message": await local_completion(user_msg)}
-    response_json = await chat_req(a_client, user_msg, "あなたは賢いAIです。userの要求や質問に正しく答えること")
+    response_json = await chat_req(
+        a_client, user_msg, system_role or DEFAULT_SYSTEM_ROLE
+    )
     return {"message": response_json}
 
 
@@ -61,7 +70,7 @@ def _extract_json(text):
 
 async def llm_json(prompt, music_backend="remote"):
     """JSONを要求し、壊れた返答はLLMに一度だけ修復させる。"""
-    response = await llm(prompt, music_backend)
+    response = await llm(prompt, music_backend, JSON_SYSTEM_ROLE)
     text = response["message"]
     try:
         return _extract_json(text)
@@ -72,7 +81,7 @@ async def llm_json(prompt, music_backend="remote"):
             内容は変更せず、JSON以外の解説やMarkdownは出力しないでください。
             {text}
         """).strip()
-        repaired = await llm(repair_prompt, music_backend)
+        repaired = await llm(repair_prompt, music_backend, JSON_SYSTEM_ROLE)
         return _extract_json(repaired["message"])
 
 
@@ -119,6 +128,53 @@ def _lyrics_line_count(sections):
         for line in str(text).splitlines()
         if line.strip()
     )
+
+
+def _validate_generated_song(song, *, min_lyrics_lines=16):
+    """Reject valid JSON that contains an acknowledgement instead of a song."""
+    if not isinstance(song, dict):
+        raise ValueError("作詞結果がJSONオブジェクトではありません")
+
+    title = str(song.get("title") or "").strip()
+    if not title:
+        raise ValueError("曲名が空です")
+    if re.search(r"承知(?:いた)?しました|了解しました|かしこまりました", title):
+        raise ValueError("曲名の代わりに応答文が返されました")
+
+    sections = _normalize_lyrics_sections(song.get("lyrics"))
+    section_names = {
+        re.sub(r"[\s_-]*\d+$", "", str(name).strip().lower())
+        for name in sections
+    }
+    required = {"verse", "chorus", "bridge", "outro"}
+    missing = required - section_names
+    if missing:
+        raise ValueError(f"歌詞の必須セクションがありません: {', '.join(sorted(missing))}")
+
+    line_count = _lyrics_line_count(sections)
+    if line_count < min_lyrics_lines:
+        raise ValueError(f"歌詞が短すぎます: {line_count}行")
+
+    combined = "\n".join([title, *(str(value) for value in sections.values())])
+    instruction_markers = (
+        r"JSONデータ", r"jsonData", r"ユーザーの(?:作曲の)?意図", r"指定された形式",
+        r"\btitle\b", r"\blyrics\b", r"\bgenre\b", r"\btheme\b", r"\batmosphere\b",
+    )
+    marker_count = sum(
+        bool(re.search(pattern, combined, re.IGNORECASE))
+        for pattern in instruction_markers
+    )
+    if marker_count >= 2:
+        raise ValueError("歌詞の代わりにプロンプトの説明文が返されました")
+
+    genre = str(song.get("genre") or song.get("caption") or "").strip()
+    if not genre:
+        raise ValueError("音楽スタイルが空です")
+
+    song["title"] = title
+    song["lyrics"] = sections
+    song["genre"] = genre
+    return song
 
 
 def _compact_genre_tags(genre_tags):
@@ -367,14 +423,14 @@ async def gen_lyrics(title, lyrics, genre, theme, atmosphere, instruments, genre
         title、歌詞、ジャンル、ムード（雰囲気）、楽器はユーザー入力に記載があればそのまま採用すること。
         ただし、ジャンル、ムード（雰囲気）、楽器は日本語で入力された場合はそのまま採用せず、必ず英語に翻訳すること。
          "genre"については、ユーザーの入力を採用しても、追加で曲の雰囲気にある、他のタグを追加しても構いません。
-        lyrics形式を作成するきには、ユーザーのリクエストの"lyrics"に歌詞ががあればそのまま変形せずに歌詞として使ってlyrics形式を作成すること。
+        lyrics形式を作成するとき、ユーザーのリクエストの"lyrics"に歌詞があればそのまま変形せずに歌詞として使ってlyrics形式を作成すること。
         ユーザーのリクエストの"lyrics"がすでにlyrics形式の場合はそのまま採用すること。
         ユーザーのリクエストの"lyrics"に歌詞がない場合のlyrics形式は、歌詞の内容を表すものとして、曲のジャンルやテーマ、歌詞の雰囲気を考慮して作成すること。
         英語の歌詞は書いてはいけません。英単語も使ってはいけません。更に日本語以外、他のどのような言語も使わないこと。
         歌詞の行数はそのまま曲の長さになる(YuE2はおよそ1行=8秒前後)。ユーザーの入力に曲の長さや行数の指定があれば従い、無ければ16〜20行(約2〜3分の曲)にすること。30行よりも長い歌詞は作成しないこと。
         lyricsの形式の見本は以下のとおりです。ただし、詞や曲の内容に応じて、"verse"、"chorus", "bridge", "outro"を作曲の理論を参照しつつ、組み合わせること。
-        "verse"、"chorus", "bridge"は複数回使っても構いません。形式は必ず"verse"、"chorus", "bridge", "outro"を1回以上使う恋と。
-        "verse1","verse2"のように複数回使うことも可能です。曲の雰囲気に合わせて、慎重に考えてください。歌詞の形式は必ず以下の見本のように[[ }}形式にすること。
+        "verse"、"chorus", "bridge"は複数回使っても構いません。形式は必ず"verse"、"chorus", "bridge", "outro"を1回以上使うこと。
+        "verse1","verse2"のように複数回使うことも可能です。曲の雰囲気に合わせて、慎重に考えてください。歌詞の形式は必ず以下の見本のようなJSONオブジェクト形式にすること。
         歌詞の形式の基本的な見本={{"verse": "歌詞の内容", "chorus": "歌詞の内容", "bridge": "歌詞の内容", "outro": "歌詞の内容"}}
         "genre"には、YuE2音楽生成モデル用のスタイル記述文を英語で作成すること。
         単語タグの羅列ではなく、次の4要素をこの順でカンマ区切りに繋いだ自然な記述文にする:
@@ -402,24 +458,30 @@ async def gen_lyrics(title, lyrics, genre, theme, atmosphere, instruments, genre
     print("Setup prompt for generate lyrics & genere")
     try:
         json_data_m2 = await llm_json(request_msg, music_backend)
-        json_data_m2["lyrics"] = _normalize_lyrics_sections(json_data_m2.get("lyrics"))
-        if not json_data_m2["lyrics"]:
-            raise ValueError("歌詞セクションが空です")
-        # 小型ローカルモデルがJSON例を優先して短く返した場合は、一度だけ書き直す。
-        if music_backend == "local_cpp" and not lyrics and _lyrics_line_count(json_data_m2["lyrics"]) < 16:
+        min_lyrics_lines = 1 if lyrics else 16
+        try:
+            json_data_m2 = _validate_generated_song(
+                json_data_m2, min_lyrics_lines=min_lyrics_lines
+            )
+        except ValueError as validation_error:
+            # JSONとして読めても、説明文や確認応答なら一度だけ作詞をやり直す。
+            print(f"作詞結果が不正なため再生成します: {validation_error}")
             rewrite_prompt = dedent(f"""
-                次の歌詞JSONは短すぎます。タイトル、ジャンル、テーマ、雰囲気は維持して、
-                lyricsだけを充実させた完全なJSONオブジェクトを書き直してください。
+                前回の出力は有効な歌詞データではありませんでした。確認、承諾、説明はせず、
+                実際の曲名と歌詞を含む完全なJSONオブジェクトだけを書き直してください。
                 verse、chorus、bridge、outroを必ず含め、各セクションは改行で区切った
                 4行から5行、全体で16行以上20行以下にしてください。
                 各行は短い語句ではなく、情景や感情が伝わる意味の通った一文にしてください。
+                titleに「承知しました」などの返答を書いてはいけません。
+                lyricsにJSON構造やユーザーの意図の説明を書いてはいけません。
                 JSON文字列内の改行は\\nで表現してください。Markdownや説明は禁止です。
-                元のJSON={json.dumps(json_data_m2, ensure_ascii=False)}
+                元のユーザー指定={json.dumps(json_data, ensure_ascii=False)}
+                前回の不正な出力={json.dumps(json_data_m2, ensure_ascii=False)}
             """).strip()
             json_data_m2 = await llm_json(rewrite_prompt, music_backend)
-            json_data_m2["lyrics"] = _normalize_lyrics_sections(json_data_m2.get("lyrics"))
-            if _lyrics_line_count(json_data_m2["lyrics"]) < 16:
-                raise ValueError("ローカルLLMの歌詞が16行未満です")
+            json_data_m2 = _validate_generated_song(
+                json_data_m2, min_lyrics_lines=min_lyrics_lines
+            )
         print("Extracted JSON object jsonData_m2:", json_data_m2)
         result = True
     except (json.JSONDecodeError, ValueError) as error:
