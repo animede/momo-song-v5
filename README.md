@@ -285,6 +285,8 @@ Webアプリ自身の生存確認は `http://localhost:64654/health` で行え�
 
 ## ライセンス
 
+本リポジトリのソースコードの著作権者: © 2026 YUZUKI (animede)。著作権表示と [NOTICE](NOTICE) の内容は、Apache-2.0 第4条に基づき再配布時も保持してください。
+
 - 本リポジトリのコード: [Apache License 2.0](LICENSE)
 - `static/*.png`: 本プロジェクトの配布用画像素材（再配布確認済み）
 - 同梱の abcjs: MIT。その他は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照
