@@ -45,26 +45,24 @@ def _get_model():
 
 
 def _complete(prompt: str) -> str:
-    # High-level text completion API. Gemmaのturn tokenはプロンプト側で与える。
-    formatted = (
-        "<start_of_turn>user\n"
-        "あなたは賢いAIです。要求に正確に従ってください。\n"
-        f"{prompt}<end_of_turn>\n<start_of_turn>model\n"
-    )
+    # GGUFに埋め込まれたチャットテンプレートを適用する。Gemma 3の<start_of_turn>と
+    # Gemma 4の<|turn>…<turn|>のように世代で区切りが異なるため、手書きしない。
     with _completion_lock:
-        output = _get_model().create_completion(
-            prompt=formatted,
+        output = _get_model().create_chat_completion(
+            messages=[
+                {"role": "system", "content": "あなたは賢いAIです。要求に正確に従ってください。"},
+                {"role": "user", "content": prompt},
+            ],
             max_tokens=int(os.getenv("LOCAL_LLM_MAX_TOKENS", "2048")),
             temperature=float(os.getenv("LOCAL_LLM_TEMPERATURE", "0.7")),
             top_p=0.9,
             repeat_penalty=1.05,
-            stop=["<end_of_turn>", "<eos>"],
-            echo=False,
         )
     choices = output.get("choices", [])
-    if not choices or not choices[0].get("text", "").strip():
+    text = ((choices[0].get("message") or {}).get("content") or "") if choices else ""
+    if not text.strip():
         raise RuntimeError("ローカルGemmaが空の応答を返しました")
-    return choices[0]["text"].strip()
+    return text.strip()
 
 
 async def local_completion(prompt: str) -> str:
