@@ -270,6 +270,12 @@ ACE Music V1 Flash本体・モデルの導入を行います。
 ```
 
 既にFlashを導入済みなら、`-SkipFlashDownload` を指定できます。
+背景画像生成も使えます。既定は `.env` の `IMAGE_BACKEND=off` です。
+リモート画像APIを使う場合は `IMAGE_BACKEND=remote` と `IMAGE_API_URL` を設定します。
+この場合、追加のPythonパッケージは不要です。
+ローカルSDXL画像生成を使う場合は `.\setup_flash_windows.ps1 -WithLocalImages` で
+画像依存パッケージを導入し、`.env` で `IMAGE_BACKEND=local` と `IMAGE_ENGINE=sdxl` を設定します。
+画像モデルは初回生成時に取得されます。Windowsでのローカル画像生成は実機未検証です。
 Windowsの起動スクリプトはFlash専用です。YuE2の起動処理は含みません。
 PowerShellのスクリプト実行が禁止されている環境では、実行ポリシーを確認してください。
 

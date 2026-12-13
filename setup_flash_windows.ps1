@@ -1,4 +1,4 @@
-param([switch]$SkipFlashDownload)
+param([switch]$SkipFlashDownload, [switch]$WithLocalImages)
 $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 Set-Location $repo
@@ -10,6 +10,10 @@ if (-not (Test-Path '.venv\Scripts\python.exe')) {
 $python = Join-Path $repo '.venv\Scripts\python.exe'
 & $python -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw 'Momo Song dependency installation failed.' }
+if ($WithLocalImages) {
+    & $python -m pip install -r requirements-image.txt
+    if ($LASTEXITCODE -ne 0) { throw 'Local image dependency installation failed.' }
+}
 
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env' }
 
@@ -25,4 +29,4 @@ if (-not $SkipFlashDownload) {
         Remove-Item $installer -ErrorAction SilentlyContinue
     }
 }
-Write-Host 'Setup complete. Set LLM_API_URL, LLM_API_KEY, and LLM_MODEL in .env, then run .\start_flash_windows.ps1.'
+Write-Host 'Setup complete. Set LLM and IMAGE_BACKEND in .env, then run .\start_flash_windows.ps1.'
