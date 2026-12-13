@@ -35,13 +35,15 @@
 
 | 依存 | 必須/任意 | 備考 |
 |---|---|---|
-| [YUE2-Refined-Engine](https://github.com/animede/YUE2-Refined-Engine) | 必須 | YuE2音楽生成APIサーバ。BF16対応NVIDIA GPU、VRAM実測9〜15GB |
+| [YUE2-Refined-Engine](https://github.com/animede/YUE2-Refined-Engine) | YuE2選択時 | YuE2音楽生成APIサーバ。BF16対応NVIDIA GPU、VRAM実測9〜15GB |
 | OpenAI互換LLM API | 必須 | 作詞用。Gemma系で動作確認(gemma-4-31B / gemma-4-E4B) |
 | 背景画像生成 | 任意 | `off` / PNG対応リモートAPI / ローカル（SDXL＋LCM-LoRA または Iris-3B Turbo、UIで切替）。無効・失敗時は選択中の初期背景を維持 |
 | faster-whisper入りvenv | 任意 | インスト生成のASR検査(`MOMO_ASR_PYTHON`) |
 | SheetSage2レンダラ | 任意 | 楽譜PDF出力。`tools/setup_score_renderer.sh`で取得(**CC BY-NC 4.0**) |
 
 ## セットアップ
+
+WindowsでACE Music V1 Flashを使う場合は、下の[Windows（Flash）](#windowsflash)を参照してください。
 
 YuE 2を使う場合は、先にYUE2-Refined-Engineを取得し、[エンジン側のセットアップ](https://github.com/animede/YUE2-Refined-Engine#セットアップ)を完了してください。
 次の配置なら `./start.sh yue2` が自動で見つけます。
@@ -254,6 +256,24 @@ YuE2と画像生成を直列化することでVRAMピークの重なりを避け
 [全生成フローの実測](docs/FULL_FLOW_PERFORMANCE.md)と[ローカル背景画像生成の実測](docs/IMAGE_PERFORMANCE.md)を参照してください。
 
 ## 起動
+
+### Windows（Flash）
+
+Windows では Python 3.12 と PowerShell を用意し、リポジトリのルートで次を実行します。
+セットアップはMomo SongのPython環境と、公式Windowsインストーラーによる
+ACE Music V1 Flash本体・モデルの導入を行います。
+
+```powershell
+.\setup_flash_windows.ps1
+# .env の LLM_API_URL / LLM_API_KEY / LLM_MODEL を設定
+.\start_flash_windows.ps1
+```
+
+既にFlashを導入済みなら、`-SkipFlashDownload` を指定できます。
+Windowsの起動スクリプトはFlash専用です。YuE2の起動処理は含みません。
+PowerShellのスクリプト実行が禁止されている環境では、実行ポリシーを確認してください。
+
+### Linux（YuE2 / Flash）
 
 YUE2-Refined-Engineだけをバックグラウンドで起動する場合:
 
