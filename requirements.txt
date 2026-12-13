@@ -3,4 +3,5 @@ uvicorn[standard]
 openai
 Pillow
 requests
+httpx
 python-multipart

@@ -40,6 +40,20 @@
 
 ## セットアップ
 
+YuE 2を使う場合は、先にYUE2-Refined-Engineを取得し、[エンジン側のセットアップ](https://github.com/animede/YUE2-Refined-Engine#セットアップ)を完了してください。
+次の配置なら `./start.sh yue2` が自動で見つけます。
+
+```bash
+cd ..
+git clone https://github.com/animede/YUE2-Refined-Engine.git
+cd momo_song-v5
+```
+
+エンジン側ではYuE本体の取得、Python環境と依存パッケージの導入が必要です。
+モデルの重みはエンジンの初回リクエスト時に取得されます。
+別の場所へ配置する場合は `.env` の `YUE2_DIR` に絶対パスを設定してください。
+ACE Music V1 Flashだけを使う場合、YUE2-Refined-Engineの取得は不要です。
+
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
@@ -223,11 +237,12 @@ IMAGE_GUIDANCE_SCALE=1.0
 
 ### 4. 音楽・画像・Web UIを起動
 
-別ターミナルで次を実行します。`start.sh`はYUE2-Refined-Engineを自動起動し、
-モデルの準備完了後にMomo Songを起動します。背景画像モデルは初回の画像生成時に遅延ロードされます。
+別ターミナルで次を実行します。この節のYuE2構成では `yue2` を明示します。
+`start.sh yue2` はYUE2-Refined-Engineを自動起動し、モデルの準備完了後に
+Momo Songを起動します。背景画像モデルは初回の画像生成時に遅延ロードされます。
 
 ```bash
-./start.sh
+./start.sh yue2
 ```
 
 検証した実行順序は「LLMによる作詞→YuE2による音楽生成→ローカル画像エンジンによる背景画像生成」です。
@@ -248,14 +263,34 @@ tail -f yue2_api_server.log
 YUE2-Refined-Engineの起動からMomo Songの起動まで一括で行う場合:
 
 ```bash
-./start.sh    # YUE2-Refined-Engine起動→model_ready待ち→UI起動
+./start.sh          # 引数・MOMO_MUSIC_BACKENDがなければ対話端末で選択、非対話ではYuE 2
+./start.sh yue2     # YuE 2を直接選択
+./start.sh flash    # ACE Music V1 Flashを直接選択
 # ブラウザで http://localhost:64654
 ```
+
+選択するのは起動時です。Web UI上では音楽サーバーを切り替えません。
+切り替えるにはMomo Songを停止し、別の引数で再起動してください。
+既に使用中の `MOMO_PORT` では2つ目のWeb UIを起動できません。
 
 環境変数は [.env.example](.env.example) を参照してください。
 Webアプリ自身の生存確認は `http://localhost:64654/health` で行えます。
 
-`start_yue2_server.sh`と`start.sh`は、既にYuE2 APIが動いていればそのまま利用します。動いていない場合は、`YUE2_DIR`または
+`MOMO_MUSIC_BACKEND=yue2` または `flash` を `.env` に設定して既定の選択を固定できます。
+Flashを選ぶと、起動済みの互換APIを再利用します。ローカル既定の接続先では、必要に応じて
+公式の `acemusic service start` と ACE-Music-V1-refine を起動し、準備完了後にWeb UIを起動します。
+Flash本体と重みを自動導入するには、初回だけ `./setup_flash.sh` を実行してください。
+公式インストーラーが本体・Python実行環境・GPUに合う重みを取得します。
+取得先はリポジトリ内の `.flash-runtime/` で、数GBの空き容量とネット接続が必要です。
+導入後は `./start.sh flash` で起動します。起動時に未導入ならエラーを表示します。
+`MOMO_FLASH_BIN` で実行ファイル、`MOMO_FLASH_GPU` でGPU（既定は1）、
+`MOMO_FLASH_REFINE_DIR` と `MOMO_FLASH_PYTHON` で互換APIの場所とPython、
+`MOMO_FLASH_START_SCRIPT` でFlash本体の起動スクリプト、
+`MOMO_FLASH_API_URL` で起動済みの互換API接続先を指定できます。
+互換APIは `flash_adapter/` に同梱しています。
+YuE 2の既存ジョブや固有の中間データを扱う場合はYuE 2を選択してください。
+
+`start_yue2_server.sh`とYuE 2選択時の`start.sh`は、既にYuE2 APIが動いていればそのまま利用します。動いていない場合は、`YUE2_DIR`または
 `YUE2_RUN_SCRIPT`で指定した起動スクリプトを実行します。未指定時は、このリポジトリと同じ階層にある
 `YUE2-Refined-Engine/`を探索します。
 

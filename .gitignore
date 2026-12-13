@@ -14,3 +14,5 @@ vendor/sheetsage2-render/
 
 # 生成物
 outputs/
+.flash-runtime/
+flash_adapter/jobs.sqlite3
